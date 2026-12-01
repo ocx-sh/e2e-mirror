@@ -1,13 +1,152 @@
 name: client-check
 
-# Stub: workflow_dispatch needs the workflow file on the default branch. The real workflow is on hex/signing-dogfood-mirror.
-on: workflow_dispatch
+# Asserts what a clean client observes of what the mirror published: a fresh OCX_HOME per check, every assertion an exit
+# code or a parsed JSON value (scripts/expect-client.sh). `case` picks one check or a group; a group fans out one job per
+# check, so dispatching one case stays cheap. Every check prints its V-row, the half (red = must fail, green = must
+# pass), the command, and the observed value against the expected one.
+#
+#   v01-green            V-01  url-index-sbom: attestation verifies, document equals the upstream asset
+#   v01-red              V-01  -badsha and -invalid published nothing for the failed version (79)
+#   v02                  V-02  asset-sbom platform override, and its no-override red
+#   v03                  V-03  command-sbom: ocx-mirror:sbom-source = command
+#   v04-v05              V-04/V-05  command-broken and -invalid published nothing (79)
+#   v06                  V-06  minimal-sbom: generated document, tool, file hashes
+#   v07                  V-07  wrong identity 77, spec workflow identity 0
+#   v08                  V-08  pypi-sbom lists the interpreter as pkg:oci, no nested SBOM
+#   v09                  V-09  pypi-sbom attested, carries the syft-version property
+#   v10                  V-10  other workflow's signature 77; one identity for mirror and backfilled tags (input tags)
+#   v11                  V-11  every backfill* job of run_id skipped (jobs API); manual, not in a group
+#   v12                  V-12  SBOM attestation count over tags equals expected_sboms; manual, not in a group
+#   v13                  V-13  full: copied signatures and SBOM attestations verify; unlisted signer 77
+#   v14                  V-14  full: client enforce + upstream publishers syncs 0; mirror key alone 77
+#   v15                  V-15  tampered-warn serves no signature file (404)
+#   v16                  V-16/V-17  subset-signed: signatures verify, image index signature absent, digest differs
+#   v17                  V-17  subset-tags: image index digest equals the upstream's per tag
+#   v19                  V-19  resign-key: mirror key verifies packages and SBOMs; root publishers = upstream + key
+#   v20-offline          V-20  Sigstore hosts blocked: keyless 81, mirror key 0
+#   v22                  V-22  subset-signed index: upstream signer 77, mirror key 0
+#   v23                  V-23  subset-unsigned: no signature file; warn warns, off accepts
+#
+# V-12 is a two-step dispatch: run it after a backfill with the expected count, then again after a second backfill with
+# the same count; an unchanged total is convergence. `target` is the spec case (default minimal-sbom), `tags` its
+# comma-separated tags (default 1.0.0).
+on:
+  workflow_dispatch:
+    inputs:
+      case:
+        description: The check to run, or a group
+        type: choice
+        required: true
+        options:
+          - all-sbom
+          - all-registry
+          - v01-green
+          - v01-red
+          - v02
+          - v03
+          - v04-v05
+          - v06
+          - v07
+          - v08
+          - v09
+          - v10
+          - v11
+          - v12
+          - v13
+          - v14
+          - v15
+          - v16
+          - v17
+          - v19
+          - v20-offline
+          - v22
+          - v23
+      run_id:
+        description: v11 only. Run id of a mode=mirror dispatch of a package workflow (digits)
+        type: string
+        required: false
+      tags:
+        description: v10 and v12. Comma-separated tags of the target
+        type: string
+        required: false
+        default: 1.0.0
+      target:
+        description: v12 only. Spec case whose package is counted
+        type: string
+        required: false
+        default: minimal-sbom
+      expected_sboms:
+        description: v12 only. Expected CycloneDX attestations over tags and both platforms (digits)
+        type: string
+        required: false
 
 permissions: {}
 
 jobs:
-  stub:
+  plan:
+    if: github.repository == 'ocx-sh/e2e-mirror'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    env:
+      CASE: ${{ inputs.case }}
     steps:
-      - run: echo "::error::dispatch this workflow on hex/signing-dogfood-mirror" && exit 1
+      - id: matrix
+        run: |
+          case "$CASE" in
+            all-sbom) checks='["v01-green","v01-red","v02","v03","v04-v05","v06","v07","v08","v09","v10"]' ;;
+            all-registry) checks='["v13","v14","v15","v16","v17","v19","v20-offline","v22","v23"]' ;;
+            v11) checks='[]' ;;
+            *) checks="$(jq -cn --arg c "$CASE" '[$c]')" ;;
+          esac
+          echo "matrix=$checks" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: plan
+    if: needs.plan.outputs.matrix != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      CHECK: ${{ matrix.check }}
+      TAGS: ${{ inputs.tags }}
+      TARGET: ${{ inputs.target }}
+      EXPECTED_SBOMS: ${{ inputs.expected_sboms }}
+      OCX_AUTH_ghcr_io_USER: ${{ github.actor }}
+      OCX_AUTH_ghcr_io_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The repository toolchain (ocx.toml): the client under test is its `ocx` pin.
+      - uses: ocx-sh/setup-ocx@eaeb6788da6191868a1310cc2bba93233b586369 # v1.4.1
+        with:
+          version: '0.6.8'
+          groups: default
+      - name: Check
+        run: scripts/expect-client.sh "$CHECK"
+
+  # The only check that reads the Actions API, so the only job with `actions: read`.
+  run-jobs:
+    if: github.repository == 'ocx-sh/e2e-mirror' && inputs.case == 'v11'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    env:
+      RUN_ID: ${{ inputs.run_id }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check
+        run: scripts/expect-client.sh v11
