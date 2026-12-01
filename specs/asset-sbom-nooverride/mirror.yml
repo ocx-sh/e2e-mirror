@@ -1,0 +1,12 @@
+# V-02 red: the same spec without the linux/arm64 override, so arm64 gets the amd64 document.
+# Expected: the arm64 package's SBOM is NOT equal to tool-<v>-linux-arm64.cdx.json.
+extends: ../_base.yml
+name: asset-sbom-nooverride
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/asset-sbom-nooverride
+
+sbom:
+  assets:
+    default:
+      - "tool-.*-linux-amd64\\.cdx\\.json"

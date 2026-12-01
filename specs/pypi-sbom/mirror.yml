@@ -1,0 +1,35 @@
+# V-08 / V-09 e2e: a PyPI source. The SBOM lists the pinned interpreter as pkg:oci/...@sha256:... (no nested SBOM)
+# and the syft helper's --report (written beside its output as <stem>.syft-report.json) records what syft saw.
+name: pypi-sbom
+extends: ../_base.yml
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/pypi-sbom
+
+source:
+  type: pypi
+  package: img2pdf
+
+python:
+  version: "3.14.9"
+  abi: cp314
+  interpreter_package: "ocx.sh/astral-sh/python-build-standalone:3.14.9"
+
+wheels:
+  linux/amd64: ~
+  linux/arm64: ~
+
+versions:
+  new_per_run: 1
+
+# The base's release-asset keys do not apply to a PyPI source; null clears them.
+assets: ~
+asset_type: ~
+metadata: ~
+
+tests:
+  - name: help
+    command: img2pdf --help
+
+sbom:
+  command: ["uvx", "--from", "git+https://github.com/ocx-sh/ocx-mirror-sdk@SDK_REF_PLACEHOLDER", "ocx-mirror-sbom-syft", "--report"]

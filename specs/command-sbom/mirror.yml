@@ -1,0 +1,10 @@
+# V-03 e2e green: no upstream SBOM, so the SDK's syft helper runs in the sbom job and its output is attested.
+# Expected: ocx-mirror:sbom-source = command.
+extends: ../_base.yml
+name: command-sbom
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/command-sbom
+
+sbom:
+  command: ["uvx", "--from", "git+https://github.com/ocx-sh/ocx-mirror-sdk@SDK_REF_PLACEHOLDER", "ocx-mirror-sbom-syft"]

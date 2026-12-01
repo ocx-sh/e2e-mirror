@@ -1,0 +1,16 @@
+# V-01 red (second half): 1.1.0's version-level SBOM is the deliberately invalid document (correct sha256).
+# Expected: 1.1.0 fails 65 (not CycloneDX 1.5-1.7 or SPDX 2.x) and nothing is attested for it.
+extends: ../_base.yml
+name: url-index-sbom-invalid
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/url-index-sbom-invalid
+
+source:
+  type: url_index
+  generator:
+    command: ["uv", "run", "generate.py", "--variant", "invalid"]
+    working_directory: ../url-index-sbom
+    timeout_seconds: 120
+
+sbom: {}

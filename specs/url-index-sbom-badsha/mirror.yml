@@ -1,0 +1,16 @@
+# V-01 red: every sbom sha256 is wrong.
+# Expected: the version fails 65 (sha256 mismatch) and nothing is attested.
+extends: ../_base.yml
+name: url-index-sbom-badsha
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/url-index-sbom-badsha
+
+source:
+  type: url_index
+  generator:
+    command: ["uv", "run", "generate.py", "--variant", "badsha"]
+    working_directory: ../url-index-sbom
+    timeout_seconds: 120
+
+sbom: {}

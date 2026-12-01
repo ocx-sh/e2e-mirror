@@ -1,0 +1,15 @@
+# V-02 green: the upstream SBOM is picked from the release assets. `default` selects the amd64 document;
+# linux/arm64 overrides it with its own, so each platform carries the document of its own archive.
+extends: ../_base.yml
+name: asset-sbom
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/asset-sbom
+
+sbom:
+  assets:
+    default:
+      - "tool-.*-linux-amd64\\.cdx\\.json"
+    platforms:
+      linux/arm64:
+        - "tool-.*-linux-arm64\\.cdx\\.json"

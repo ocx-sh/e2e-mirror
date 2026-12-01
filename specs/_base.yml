@@ -1,0 +1,37 @@
+# Shared by every spec under specs/. Not a spec itself: no name, target or sbom block.
+# `extends:` merges one level deep, so a child that sets a key replaces this whole key.
+source:
+  type: github_release
+  owner: ocx-sh
+  repo: e2e-mirror
+  tag_pattern: "^upstream-v(?P<version>\\d+\\.\\d+\\.\\d+)$"
+
+assets:
+  linux/amd64:
+    - "tool-.*-linux-amd64\\.tar\\.gz"
+  linux/arm64:
+    - "tool-.*-linux-arm64\\.tar\\.gz"
+
+asset_type:
+  type: archive
+  strip_components: 1
+
+metadata:
+  default: ../../upstream/metadata.json
+
+skip_prereleases: true
+cascade: true
+
+tests:
+  - name: version
+    command: tool | grep -q e2e-tool
+
+platforms:
+  linux/amd64:
+    runner: ubuntu-24.04
+  linux/arm64:
+    runner: ubuntu-24.04-arm
+
+# Keyless Sigstore: the certificate identity is the package workflow's own, which V-07 and V-10 check.
+sign:
+  keyless: {}

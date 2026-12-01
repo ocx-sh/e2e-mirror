@@ -1,0 +1,10 @@
+# V-05 red: the command writes a document that is not CycloneDX 1.5-1.7.
+# Expected: the run fails 65 "not CycloneDX 1.5-1.7" and nothing is attested.
+extends: ../_base.yml
+name: command-broken-invalid
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/command-broken-invalid
+
+sbom:
+  command: ["sh", "-c", "printf '{\"bomFormat\":\"NotAnSbom\"}' > \"$OCX_MIRROR_SBOM_OUTPUT\""]

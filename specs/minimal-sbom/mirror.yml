@@ -1,0 +1,9 @@
+# V-06 green: `sbom: {}` means no upstream SBOM and no command, so the mirror generates a minimal one.
+# Expected: the SBOM names ocx-mirror as its tool and lists the archive with its hash.
+extends: ../_base.yml
+name: minimal-sbom
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/minimal-sbom
+
+sbom: {}

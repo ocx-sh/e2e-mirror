@@ -1,0 +1,10 @@
+# V-04 red: the command succeeds but writes no document.
+# Expected: the run fails 65 "wrote no document" and nothing is attested.
+extends: ../_base.yml
+name: command-broken
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/command-broken
+
+sbom:
+  command: ["true"]

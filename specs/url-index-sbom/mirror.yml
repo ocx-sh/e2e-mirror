@@ -1,0 +1,15 @@
+# V-01 green: the generator lists this repository's upstream-v* releases and points each version at the
+# release's CycloneDX documents with a sha256 (version-level for amd64, asset-level for arm64).
+extends: ../_base.yml
+name: url-index-sbom
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/url-index-sbom
+
+source:
+  type: url_index
+  generator:
+    command: ["uv", "run", "generate.py", "--variant", "ok"]
+    timeout_seconds: 120
+
+sbom: {}
