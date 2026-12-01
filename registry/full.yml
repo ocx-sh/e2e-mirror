@@ -1,0 +1,30 @@
+# V-13, V-14 green. Unfiltered, index_copy: verbatim: the served index is the upstream's, byte for byte.
+# Expected: exit 0; c/index.json, c/index.json.sigstore.json and every root equal the upstream bytes.
+kind: registry
+
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/sync-full
+
+# Served by registry-sync.yml under Pages /full/; a client's index is
+# https://ocx-sh.github.io/e2e-mirror/full/e2e.ocx.sh
+output: site/full
+
+# Every upstream root points at oci://ghcr.io/ocx-sh/e2e-package, and rewrite_pointers stays false, so a client
+# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/sync-full", which asks for
+# <prefix>/<upstream repository>: the landing path must end in the upstream repository.
+destination: "{upstream_repository}"
+# Six roots share one upstream repository, so their same-named tags (main, other, ...) would collide at one
+# destination; the index resolves by digest, and canonical_tags keeps every manifest referenced.
+publish_tags: false
+
+sources:
+  - registry: e2e.ocx.sh
+    index: https://ocx-sh.github.io/e2e-index/keyless/
+    index_publishers:
+      - kind: keyless
+        oidc_issuer: https://token.actions.githubusercontent.com
+        identity: https://github.com/ocx-sh/e2e-index/.github/workflows/pages.yml@refs/heads/main
+        claims: {source_repository_identifier: "1455949056"}
+    index_signature: enforce
+    index_copy: verbatim

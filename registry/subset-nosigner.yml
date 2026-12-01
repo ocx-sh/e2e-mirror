@@ -1,0 +1,28 @@
+# V-21 red. A tag and platform subset with no index_sign and no unsigned_index.
+# Expected: exit 78 (C-105 row 5, "always rewrites the index"), nothing written.
+kind: registry
+
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/sync-subset-nosigner
+
+# Served by registry-sync.yml under Pages /subset-nosigner/; a client's index is
+# https://ocx-sh.github.io/e2e-mirror/subset-nosigner/e2e.ocx.sh
+output: site/subset-nosigner
+
+# Every upstream root points at oci://ghcr.io/ocx-sh/e2e-package, and rewrite_pointers stays false, so a client
+# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/sync-subset-nosigner", which asks for
+# <prefix>/<upstream repository>: the landing path must end in the upstream repository.
+destination: "{upstream_repository}"
+on_error: fail_fast
+
+sources:
+  - registry: e2e.ocx.sh
+    index: https://ocx-sh.github.io/e2e-index/keyless/
+    index_publishers:
+      - kind: keyless
+        oidc_issuer: https://token.actions.githubusercontent.com
+        identity: https://github.com/ocx-sh/e2e-index/.github/workflows/pages.yml@refs/heads/main
+        claims: {source_repository_identifier: "1455949056"}
+    tags: ["0.1.*"]
+    platforms: [linux/amd64]

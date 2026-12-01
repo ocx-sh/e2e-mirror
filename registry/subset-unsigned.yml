@@ -1,0 +1,30 @@
+# V-23. The same subset as subset-signed, published unsigned on purpose.
+# Expected: exit 0; no c/index.json.sigstore.json is served although the upstream is signed.
+kind: registry
+
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/sync-subset-unsigned
+
+# Served by registry-sync.yml under Pages /subset-unsigned/; a client's index is
+# https://ocx-sh.github.io/e2e-mirror/subset-unsigned/e2e.ocx.sh
+output: site/subset-unsigned
+
+# Every upstream root points at oci://ghcr.io/ocx-sh/e2e-package, and rewrite_pointers stays false, so a client
+# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/sync-subset-unsigned", which asks for
+# <prefix>/<upstream repository>: the landing path must end in the upstream repository.
+destination: "{upstream_repository}"
+unsigned_index: true
+
+sources:
+  - registry: e2e.ocx.sh
+    index: https://ocx-sh.github.io/e2e-index/keyless/
+    index_publishers:
+      - kind: keyless
+        oidc_issuer: https://token.actions.githubusercontent.com
+        identity: https://github.com/ocx-sh/e2e-index/.github/workflows/pages.yml@refs/heads/main
+        claims: {source_repository_identifier: "1455949056"}
+    index_signature: enforce
+    include: ["e2e/release"]
+    tags: ["0.1.*"]
+    platforms: [linux/amd64]

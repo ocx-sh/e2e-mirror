@@ -1,0 +1,29 @@
+# V-14 red. The same source as full.yml without index_copy: today's derived, unsigned index.
+# Expected: exit 0; c/index.json differs from the upstream's and no c/index.json.sigstore.json is served.
+kind: registry
+
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/sync-full-default
+
+# Served by registry-sync.yml under Pages /full-default/; a client's index is
+# https://ocx-sh.github.io/e2e-mirror/full-default/e2e.ocx.sh
+output: site/full-default
+
+# Every upstream root points at oci://ghcr.io/ocx-sh/e2e-package, and rewrite_pointers stays false, so a client
+# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/sync-full-default", which asks for
+# <prefix>/<upstream repository>: the landing path must end in the upstream repository.
+destination: "{upstream_repository}"
+# Six roots share one upstream repository, so their same-named tags (main, other, ...) would collide at one
+# destination; the index resolves by digest, and canonical_tags keeps every manifest referenced.
+publish_tags: false
+
+sources:
+  - registry: e2e.ocx.sh
+    index: https://ocx-sh.github.io/e2e-index/keyless/
+    index_publishers:
+      - kind: keyless
+        oidc_issuer: https://token.actions.githubusercontent.com
+        identity: https://github.com/ocx-sh/e2e-index/.github/workflows/pages.yml@refs/heads/main
+        claims: {source_repository_identifier: "1455949056"}
+    index_signature: enforce

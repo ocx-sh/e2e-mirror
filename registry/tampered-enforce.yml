@@ -1,0 +1,26 @@
+# V-15 red: the catalog changed after signing, under enforce. Expected: exit 65, nothing written.
+kind: registry
+
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/sync-tampered-enforce
+
+# Served by registry-sync.yml under Pages /tampered-enforce/; a client's index is
+# https://ocx-sh.github.io/e2e-mirror/tampered-enforce/e2e.ocx.sh
+output: site/tampered-enforce
+
+# Every upstream root points at oci://ghcr.io/ocx-sh/e2e-package, and rewrite_pointers stays false, so a client
+# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/sync-tampered-enforce", which asks for
+# <prefix>/<upstream repository>: the landing path must end in the upstream repository.
+destination: "{upstream_repository}"
+on_error: fail_fast
+
+sources:
+  - registry: e2e.ocx.sh
+    index: https://ocx-sh.github.io/e2e-index/tampered-catalog/
+    index_publishers:
+      - kind: keyless
+        oidc_issuer: https://token.actions.githubusercontent.com
+        identity: https://github.com/ocx-sh/e2e-index/.github/workflows/pages.yml@refs/heads/main
+        claims: {source_repository_identifier: "1455949056"}
+    index_signature: enforce

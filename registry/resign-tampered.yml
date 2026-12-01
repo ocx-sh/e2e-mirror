@@ -1,0 +1,42 @@
+# V-18. Tag `other` is signed by a signer no root lists; e2e/none declares no publishers.
+# Expected: exit 1 (on_error: continue); the JSON report shows e2e/claims and e2e/none failed with code 77, neither copied.
+kind: registry
+
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/sync-resign-tampered
+
+# Served by registry-sync.yml under Pages /resign-tampered/; a client's index is
+# https://ocx-sh.github.io/e2e-mirror/resign-tampered/e2e.ocx.sh
+output: site/resign-tampered
+
+# Every upstream root points at oci://ghcr.io/ocx-sh/e2e-package, and rewrite_pointers stays false, so a client
+# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/sync-resign-tampered", which asks for
+# <prefix>/<upstream repository>: the landing path must end in the upstream repository.
+destination: "{upstream_repository}"
+resign:
+  sign:
+    key:
+      ref: env://E2E_MIRROR_SIGNING_KEY
+      passphrase: env://E2E_MIRROR_SIGNING_KEY_PASSWORD
+  # The key lives only in keys/e2e-mirror-key.pub; registry-sync.yml substitutes this token in a scratch copy.
+  publisher:
+    kind: key
+    key_pem: E2E_MIRROR_PUBLIC_KEY_PLACEHOLDER
+index_sign:
+  key:
+    ref: env://E2E_MIRROR_SIGNING_KEY
+    passphrase: env://E2E_MIRROR_SIGNING_KEY_PASSWORD
+on_error: continue
+
+sources:
+  - registry: e2e.ocx.sh
+    index: https://ocx-sh.github.io/e2e-index/keyless/
+    index_publishers:
+      - kind: keyless
+        oidc_issuer: https://token.actions.githubusercontent.com
+        identity: https://github.com/ocx-sh/e2e-index/.github/workflows/pages.yml@refs/heads/main
+        claims: {source_repository_identifier: "1455949056"}
+    index_signature: enforce
+    include: ["e2e/claims", "e2e/none"]
+    tags: [other]
