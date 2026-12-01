@@ -1,13 +1,77 @@
 name: upstream-release
 
-# Stub: workflow_dispatch needs the workflow file on the default branch. The real workflow is on hex/signing-dogfood-mirror.
-on: workflow_dispatch
+# Publishes the fixture's "upstream": GitHub releases upstream-v1.0.0 and upstream-v1.1.0 of this repository,
+# each with a tarball and a CycloneDX SBOM per platform (1.1.0 also carries one deliberately invalid SBOM).
+# Idempotent: a re-run refreshes the assets in place.
+#
+# The `other-workflow` job signs a scratch package from THIS file, so a later check can show that a
+# signature made by another workflow file of the same repository does not verify against a package
+# workflow's certificate identity.
+on:
+  workflow_dispatch:
 
 permissions: {}
 
 jobs:
-  stub:
+  releases:
+    if: github.repository == 'ocx-sh/e2e-mirror'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
-      - run: echo "::error::dispatch this workflow on hex/signing-dogfood-mirror" && exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build assets and publish releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          for version in 1.0.0 1.1.0; do
+            out="dist/$version"
+            scripts/build-upstream.sh "$version" "$out"
+            tag="upstream-v$version"
+            if ! gh release view "$tag" >/dev/null 2>&1; then
+              gh release create "$tag" --target "$TARGET_SHA" --latest=false \
+                --title "upstream $version" \
+                --notes "Fixture upstream release $version (built by scripts/build-upstream.sh)."
+            fi
+            gh release upload "$tag" "$out"/* --clobber
+          done
+
+  other-workflow:
+    if: github.repository == 'ocx-sh/e2e-mirror'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ocx-sh/setup-ocx@25fa771f8572572dc64528db89560de68a163a0e # v1.4.0
+        with:
+          version: '0.6.6'
+          project: ''
+          cache: false
+      - name: Publish and keyless-sign the scratch package
+        env:
+          OCX_AUTH_ghcr_io_USER: ${{ github.actor }}
+          OCX_AUTH_ghcr_io_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          platform='linux/amd64'
+          id='ghcr.io/ocx-sh/e2e-mirror/other-workflow:scratch'
+          mkdir -p dist/pkg/bin
+          printf '#!/bin/sh\necho scratch\n' >dist/pkg/bin/tool
+          chmod 0755 dist/pkg/bin/tool
+          ocx package create dist/pkg -m upstream/metadata.json -o dist/scratch.tar.xz -p "$platform"
+          ocx package push --identifier "$id" --platform "$platform" --sign dist/scratch.tar.xz
+          ocx package verify -p "$platform" \
+            --certificate-identity "${GITHUB_SERVER_URL}/${GITHUB_WORKFLOW_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$id"
