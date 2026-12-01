@@ -32,4 +32,4 @@ tests:
     command: img2pdf --help
 
 sbom:
-  command: ["uvx", "--from", "git+https://github.com/ocx-sh/ocx-mirror-sdk@c8d3b7d8b3a57988af076dbb1586ae78fbfe3e42", "ocx-mirror-sbom-syft", "--report"]
+  command: ["uvx", "--exclude-newer", "2026-12-01T00:00:00Z", "--from", "git+https://github.com/ocx-sh/ocx-mirror-sdk@c8d3b7d8b3a57988af076dbb1586ae78fbfe3e42", "ocx-mirror-sbom-syft", "--report"]
