@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.13"
 # dependencies = [
-#   "ocx-mirror-sdk @ git+https://github.com/ocx-sh/ocx-mirror-sdk@SDK_REF_PLACEHOLDER",
+#   "ocx-mirror-sdk @ git+https://github.com/ocx-sh/ocx-mirror-sdk@c8d3b7d8b3a57988af076dbb1586ae78fbfe3e42",
 # ]
 # ///
 """url-index generator over this repository's `upstream-v*` releases, with SBOM references.
