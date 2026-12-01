@@ -4,15 +4,23 @@ name: registry-sync
 # case's expected exit code, message and served tree (scripts/expect-sync.sh), and serves the tree on GitHub Pages
 # under /<case>/. A client's index is https://ocx-sh.github.io/e2e-mirror/<case>/e2e.ocx.sh.
 #
-# Pages replaces the whole site on every deploy, so the site is one cached tree: `site/` is restored from the last
-# successful run, the sync writes only site/<case>/, and the deploy uploads all of `site/`. Dispatching one case
-# therefore keeps the others. The cache is the only memory between runs, so an evicted cache (7 days unused) drops
-# the cases not re-dispatched since; dispatch them again.
+# Memory between runs is carried by artifacts, never by a shared cache (a cache any workflow of the repository can
+# write is a poisoning path into a job that holds signing secrets). Two artifacts per case, both uploaded at the very
+# end of a fully successful sync job (assertions included), so a rejected run records nothing:
+#   mark-<case>  the mirror's rollback mark (the highest verified upstream `expires` it has published), which lives
+#                under its cache root `.mirror-cache/<case>`;
+#   site-<case>  the served tree `site/<case>/`.
+# At the start, scripts/accepted-artifact.sh finds the newest non-expired artifact of the EXACT name through the REST
+# API and accepts it only when its run is a successful workflow_dispatch of this very workflow file, in this
+# repository, on hex/signing-dogfood-mirror or the current ref; it downloads with `gh run download`. `GH_TOKEN`
+# (`actions: read`) exists in that one step only. A run whose deploy job failed is not `success`, so its artifacts are
+# not accepted either and the previous ones stay in force.
 #
-# The mirror's rollback mark (the highest verified upstream `expires` it has published) lives under its cache root,
-# so it is restored from a cache per case (`mark-<case>-`) and saved only when the whole job, assertions included,
-# succeeded: a run whose outcome was not accepted never raises the mark, and a refused run records nothing anyway.
-# The site cache follows the same rule, so a failed run publishes nothing and leaves the previous site in place.
+# Pages replaces the whole site on every deploy, so the site is assembled from every case's newest accepted
+# `site-<case>` plus this run's tree: dispatching one case keeps the others. Artifacts expire (90 days by default),
+# which drops the cases not re-dispatched since; dispatch them again. A case with no accepted artifact is simply absent.
+#
+# The sync job holds the signing secrets and `packages: write`, so setup-ocx runs there with `cache: false`.
 on:
   workflow_dispatch:
     inputs:
@@ -39,7 +47,7 @@ on:
 
 permissions: {}
 
-# One run at a time: the caches form a chain (each run restores the last one's) and Pages takes one deploy at a time.
+# One run at a time: the artifacts form a chain (each run restores the last accepted one's) and Pages takes one deploy at a time.
 concurrency:
   group: registry-sync
   cancel-in-progress: false
@@ -52,6 +60,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      actions: read
     env:
       CASE: ${{ inputs.case }}
     steps:
@@ -63,18 +72,21 @@ jobs:
         with:
           version: '0.6.8'
           groups: default
-      - name: Restore the served site
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: site
-          key: site-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: site-
-      - name: Restore the rollback mark
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: .mirror-cache/${{ inputs.case }}
-          key: mark-${{ inputs.case }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: mark-${{ inputs.case }}-
+          cache: false
+      # Reader floor: the toolchain's ocx is the canary the checks and the mirror are specified against.
+      - name: Require the canary ocx
+        run: scripts/resolve-ocx.sh
+      - name: Restore the accepted site and rollback mark
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p site
+          for f in registry/*.yml; do
+            c="$(basename "$f" .yml)"
+            scripts/accepted-artifact.sh "site-$c" "site/$c"
+          done
+          scripts/accepted-artifact.sh "mark-$CASE" ".mirror-cache/$CASE"
       # The only step that holds the signing secrets. It runs the sync and records its exit code, never asserting.
       - name: Sync
         env:
@@ -85,34 +97,36 @@ jobs:
         run: scripts/expect-sync.sh run "$CASE"
       - name: Assert the expected outcome
         run: scripts/expect-sync.sh check "$CASE"
-      - name: Upload the report
+      # Nothing leaves the job when a private key shows up in what would be uploaded.
+      - name: Refuse to upload key material
+        id: guard
         if: always()
+        run: scripts/expect-sync.sh guard "$CASE"
+      - name: Upload the report
+        if: always() && steps.guard.outcome == 'success'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: report-${{ inputs.case }}
           path: report/
           if-no-files-found: ignore
-      - name: Upload the served tree
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: served-${{ inputs.case }}
-          path: site/${{ inputs.case }}/
-          if-no-files-found: ignore
       - name: Assemble the Pages artifact
         run: |
           mkdir -p site
           touch site/.nojekyll
-      - name: Save the rollback mark
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      # From here on the job succeeded, assertions included: only now is the state carried to the next run.
+      - name: Carry the rollback mark
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
+          name: mark-${{ inputs.case }}
           path: .mirror-cache/${{ inputs.case }}
-          key: mark-${{ inputs.case }}-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Save the served site
-        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+          include-hidden-files: true
+          if-no-files-found: ignore
+      - name: Carry the served tree
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          path: site
-          key: site-${{ github.run_id }}-${{ github.run_attempt }}
+          name: site-${{ inputs.case }}
+          path: site/${{ inputs.case }}
+          if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
