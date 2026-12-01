@@ -6,11 +6,15 @@
 #   scripts/expect-sync.sh guard <case>   # fails when what would be uploaded holds a private key
 #
 # All run from the repository root. `run` leaves report/<case>.{json,log,rc,tree-before}; `check` reads them.
-# The expectation table is expect(): the case, its exit code, a fixed message the log must contain (empty =
+# The expectation table is expect(): the case, its process exit code, a fixed message the log must contain (empty =
 # exit code only, because the refusal wording of those cases belongs to wave 1 of ocx-mirror), whether the
-# served tree is written or must be absent/unchanged, and the report's `upstream_index` and `served_index` (C-111;
-# `-` where the run ends before a report exists or the plan defines no rule). An exit code alone is never the
-# verdict of a refusal: the report must name the refuted index. Case-specific assertions follow in check_extra().
+# served tree is written, `unchanged`, or `skip` (not asserted), the report's `upstream_index` and `served_index`
+# (C-111) and, for a refused source, the source's own failure code.
+# THE REPORT RULE: the report is checked only for a case that renders one. A load-time rejection (78, 65 at load)
+# and a whole-run abort under `on_error: fail_fast` (77) render none, so those rows carry `-` and no report is read.
+# A refusal that must be judged by its report (not by an exit code alone) runs under `on_error: continue`: the run
+# exits 1 and the report names the source's failure code and slug, `served_index` `refused`, and the upstream_index
+# (`refuted`, or `none` = absent because nothing was judged). Case-specific assertions follow in check_extra().
 set -euo pipefail
 
 mode="${1:-}"
@@ -24,7 +28,8 @@ report="report"
 served="site/$case_name/e2e.ocx.sh"
 upstream_base="https://ocx-sh.github.io/e2e-index/keyless"
 
-# expect <case> -> "exit|message|tree|upstream_index|served_index"; tree is `written` or `unchanged`.
+# expect <case> -> "exit|message|tree|upstream_index|served_index|source_code"; tree is `written`, `unchanged` or `skip`;
+# an upstream_index of `none` means the report must carry no value.
 expect() {
   case "$1" in
     full) echo "0||written|verified|verbatim" ;;
@@ -33,10 +38,11 @@ expect() {
     tampered-warn) echo "0||written|refuted|derived_unsigned" ;;
     subset-nosigner) echo "78|always rewrites the index|unchanged|-|-" ;;
     resign-warn) echo "65|needs \`enforce\` on every source|unchanged|-|-" ;;
-    resign-tampered) echo "1||unchanged|verified|-" ;;
+    resign-tampered) echo "1||skip|verified|-" ;;
     resign-tampered-failfast) echo "77||unchanged|-|-" ;;
-    tampered-enforce | tampered-verbatim | tampered-signed) echo "65||unchanged|refuted|-" ;;
-    expired-enforce) echo "81||unchanged|refuted|-" ;;
+    tampered-enforce) echo "1||unchanged|none|refused|65" ;;
+    tampered-verbatim | tampered-signed) echo "1||unchanged|refuted|refused|65" ;;
+    expired-enforce) echo "1||unchanged|none|refused|81" ;;
     *)
       echo "no expectation for case '$1'" >&2
       exit 64
@@ -137,29 +143,27 @@ check_extra() {
   esac
 }
 
-# check_report <upstream_index> <served_index> <exit>: the C-111 fields of the one source in the JSON report. `-` skips
-# a field. A refusal (65 or 81) must also carry the source's own failure code, so it is judged by what the report says
-# and not by the exit code alone; its slug is printed.
+# check_report <upstream_index> <served_index> <source failure code>: the C-111 fields of the one source in the JSON
+# report. `-` skips a field, `none` requires the field absent. A refused source (a failure code) is judged by what the
+# report says and not by the exit code alone; its slug is printed.
 check_report() {
-  local want_up="$1" want_served="$2" want_exit="$3" got
+  local want_up="$1" want_served="$2" want_code="$3" got
   [ "$want_up" = - ] && [ "$want_served" = - ] && return 0
   jq -e . "$report/$case_name.json" >/dev/null 2>&1 || fail "no JSON report"
   [ "$(jq '.sources | length' "$report/$case_name.json")" = 1 ] || fail "the report does not hold exactly one source"
   if [ "$want_up" != - ]; then
-    got="$(jq -r '.sources[0].upstream_index | if type == "object" then (keys | first) else . end' "$report/$case_name.json")"
+    got="$(jq -r '.sources[0].upstream_index | if type == "object" then (keys | first) elif . == null then "none" else . end' "$report/$case_name.json")"
     [ "$got" = "$want_up" ] || fail "report upstream_index is '$got', expected '$want_up'"
   fi
   if [ "$want_served" != - ]; then
     got="$(jq -r '.sources[0].served_index // "absent"' "$report/$case_name.json")"
     [ "$got" = "$want_served" ] || fail "report served_index is '$got', expected '$want_served'"
   fi
-  case "$want_exit" in
-    65 | 81)
-      got="$(jq -r '.sources[0].failure.code // "absent"' "$report/$case_name.json")"
-      [ "$got" = "$want_exit" ] || fail "report source failure code is '$got', expected '$want_exit'"
-      echo "report: upstream_index=$want_up, source failure slug $(jq -r '.sources[0].failure.slug // "none"' "$report/$case_name.json")"
-      ;;
-  esac
+  if [ -n "$want_code" ]; then
+    got="$(jq -r '.sources[0].failure.code // "absent"' "$report/$case_name.json")"
+    [ "$got" = "$want_code" ] || fail "report source failure code is '$got', expected '$want_code'"
+    echo "report: upstream_index=$want_up, served_index=$want_served, source failure slug $(jq -r '.sources[0].failure.slug // "none"' "$report/$case_name.json")"
+  fi
 }
 
 # guard: nothing that is about to be uploaded (the report, the served tree, the rollback mark's cache) may hold a
@@ -180,8 +184,8 @@ guard() {
 }
 
 check() {
-  local want_exit want_message want_tree want_upstream want_served rc before after
-  IFS='|' read -r want_exit want_message want_tree want_upstream want_served <<<"$(expect "$case_name")"
+  local want_exit want_message want_tree want_upstream want_served want_code rc before after
+  IFS='|' read -r want_exit want_message want_tree want_upstream want_served want_code <<<"$(expect "$case_name")"
   rc="$(cat "$report/$case_name.rc")"
   [ "$rc" = "$want_exit" ] || fail "exit $rc, expected $want_exit"
 
@@ -189,12 +193,12 @@ check() {
     fail "log lacks the expected message: $want_message"
   fi
 
-  check_report "$want_upstream" "$want_served" "$want_exit"
+  check_report "$want_upstream" "$want_served" "$want_code"
 
   before="$(cat "$report/$case_name.tree-before")"
   after="$(tree_hash "$case_name")"
-  if [ "$case_name" = resign-tampered ]; then
-    : # no rule for the served index here (see check_extra)
+  if [ "$want_tree" = skip ]; then
+    : # the plan defines no rule for the served tree here (see check_extra)
   elif [ "$want_tree" = unchanged ]; then
     [ "$before" = "$after" ] || fail "the served tree changed although the sync was refused"
   else

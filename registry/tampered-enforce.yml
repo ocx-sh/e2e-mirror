@@ -1,4 +1,5 @@
-# V-15 red: the catalog changed after signing, under enforce. Expected: exit 65, nothing written.
+# V-15 red: the catalog changed after signing, under enforce. Expected: process exit 1 (on_error continue renders the report), the source failed 65 with
+# served_index `refused` and no upstream_index (nothing was judged), nothing written.
 kind: registry
 
 target:
@@ -13,7 +14,7 @@ output: site/tampered-enforce
 # reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/sync-tampered-enforce", which asks for
 # <prefix>/<upstream repository>: the landing path must end in the upstream repository.
 destination: "{upstream_repository}"
-on_error: fail_fast
+on_error: continue
 
 sources:
   - registry: e2e.ocx.sh

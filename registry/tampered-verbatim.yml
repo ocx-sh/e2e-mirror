@@ -1,5 +1,6 @@
 # V-15 red: default warn (no index_signature) but a verbatim copy would republish the refuted signature.
-# Expected: exit 65, nothing written.
+# Expected: process exit 1 (on_error continue renders the report), the source failed 65, upstream_index `refuted`,
+# served_index `refused`, nothing written.
 kind: registry
 
 target:
@@ -14,7 +15,7 @@ output: site/tampered-verbatim
 # reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/sync-tampered-verbatim", which asks for
 # <prefix>/<upstream repository>: the landing path must end in the upstream repository.
 destination: "{upstream_repository}"
-on_error: fail_fast
+on_error: continue
 
 sources:
   - registry: e2e.ocx.sh

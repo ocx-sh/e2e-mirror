@@ -1,5 +1,6 @@
 # V-15 red: a refuted upstream with index_sign set must fail and sign nothing (C-105 row 0).
-# Expected: exit 65, nothing written.
+# Expected: process exit 1 (on_error continue renders the report), the source failed 65, upstream_index `refuted`,
+# served_index `refused`, nothing written.
 kind: registry
 
 target:
@@ -18,7 +19,7 @@ index_sign:
   key:
     ref: env://E2E_MIRROR_SIGNING_KEY
     passphrase: env://E2E_MIRROR_SIGNING_KEY_PASSWORD
-on_error: fail_fast
+on_error: continue
 
 sources:
   - registry: e2e.ocx.sh

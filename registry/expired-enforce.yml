@@ -1,4 +1,5 @@
-# V-15 red: an upstream index whose expires is past, under enforce. Expected: exit 81, nothing written.
+# V-15 red: an upstream index whose expires is past, under enforce. Expected: process exit 1 (on_error continue renders the report), the source failed 81 with
+# served_index `refused` and no upstream_index, nothing written.
 kind: registry
 
 target:
@@ -13,7 +14,7 @@ output: site/expired-enforce
 # reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/sync-expired-enforce", which asks for
 # <prefix>/<upstream repository>: the landing path must end in the upstream repository.
 destination: "{upstream_repository}"
-on_error: fail_fast
+on_error: continue
 
 sources:
   - registry: e2e.ocx.sh

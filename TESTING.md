@@ -30,10 +30,10 @@ Clients then run `scripts/expect-client.sh <check>` through `client-check.yml`, 
 | `v10` | `ocx package verify --certificate-identity <mirror-specs-minimal-sbom.yml> ... other-workflow:scratch`; the same with `upstream-release.yml` identity; then every `tags` entry of `minimal-sbom` on both platforms | first 77; second 0; every tag verifies with the one `minimal-sbom` identity | red and green, V-10 |
 | `v10-backfill` | `ocx package verify [--attestation --type cyclonedx] --certificate-identity <identity> ... backfill-sbom:1.0.0` on both platforms, after a backfill dispatch | the `mirror-specs-backfill-sbom.yml` identity 0, `minimal-sbom`'s 77, for signature and attestation | green and red, V-10 |
 | `v11` | `gh api repos/ocx-sh/e2e-mirror/actions/runs/<run_id>/jobs` for a `mode=mirror` dispatch | event `workflow_dispatch`; at least one `backfill*` job and one successful mirror job; zero `backfill*` jobs not `skipped` | red, V-11 |
-| `v12` | `ocx --format json package sbom --no-verify --type cyclonedx --platform <p> <target>:<tag>` over `tags` and both platforms, with `target` `backfill-sbom` | `expected_sboms` 0 after `seed-backfill` (each tag and platform carries none); 2 after the backfill dispatch (one per platform, no shadowed duplicate); 2 again after a second dispatch | green, V-12 |
+| `v12` | `ocx --format json package sbom --no-verify --type cyclonedx --platform <p> <target>:<tag>` over `tags` and both platforms, with `target` `backfill-sbom` | `expected_sboms` 0 after `seed-backfill` (each tag and platform carries none; `seed-backfill` seeds once, so reproducing the 0 later needs the package versions under `ghcr.io/ocx-sh/e2e-mirror/backfill-sbom` deleted first, a manual act); 2 after the backfill dispatch (one per platform, no shadowed duplicate); 2 again after a second dispatch | green, V-12 |
 | `run-outcome` | `gh api repos/ocx-sh/e2e-mirror/actions/runs/<run_id>` and its jobs | event `workflow_dispatch`; path `mirror-specs-<workflow>.yml`; branch `hex/signing-dogfood-mirror`; job `discover` succeeded; at least one `<failing_job>*` job exists and every one concluded `<expected_outcome>` | red, V-01, V-04, V-05 |
 
-The failing spec cases are red twice over, from two checks. `run-outcome` shows the failing dispatch failed in its `push` job (default) after a successful `discover`; the package-absent checks (`v01-red`, `v04-v05`) show nothing was published, each against a control that must exist (`url-index-sbom:1.0.0`, `minimal-sbom:1.0.0`). The workflow does not assert the failure text: the exit code 65 and its message ("wrote no document", "not CycloneDX 1.5-1.7", the sha256 mismatch) are in the run's log for a reader to confirm, and the dispatched run is expected to end red.
+The failing spec cases are red twice over, from two checks. `run-outcome` shows the failing dispatch failed in the job the case fails in, passed as `failing_job` (`sbom` for the `command-broken*` cases once the integrated build renders the `sbom` job, `push` for V-01 red), after a successful `discover`; the package-absent checks (`v01-red`, `v04-v05`) show nothing was published, each against a control that must exist (`url-index-sbom:1.0.0`, `minimal-sbom:1.0.0`). The workflow does not assert the failure text: the exit code 65 and its message ("wrote no document", "not CycloneDX 1.5-1.7", the sha256 mismatch) are in the run's log for a reader to confirm, and the dispatched run is expected to end red.
 
 ## Registry sync
 
@@ -43,7 +43,7 @@ The failing spec cases are red twice over, from two checks. `run-outcome` shows 
 ocx-mirror registry sync <registry/<case>.yml with the public key substituted> --cache-dir .mirror-cache/<case> --format json
 ```
 
-`check` compares the sync's exit code, a fixed log message, the report's `upstream_index` and `served_index` for the one source (a refusal, exit 65 or 81, must also carry the source's own failure code, never the exit code alone), and the served tree (`written`, or `unchanged` against the hash taken before the run). `-` marks a field the run does not produce (a load-time refusal writes no report) or the plan does not define. A `guard` step refuses to upload a report, tree or mark that contains `PRIVATE KEY`.
+`check` compares the sync's exit code, a fixed log message, the report's `upstream_index` and `served_index` for the one source (a refused source must also carry its own failure code, 65 or 81, and `served_index` `refused`, never the exit code alone: those four cases run under `on_error: continue`, which renders the report and exits 1), and the served tree (`written`, or `unchanged` against the hash taken before the run). `-` marks a field the run does not produce (no report exists for a load-time rejection or a fail-fast abort, so those rows read none) or the plan does not define. A `guard` step refuses to upload a report, tree or mark that contains `PRIVATE KEY`.
 
 | Case | Exit | Log message | Report `upstream_index` / `served_index` | Served tree | Extra assertion | Half and V-row |
 |---|---|---|---|---|---|---|
@@ -55,12 +55,12 @@ ocx-mirror registry sync <registry/<case>.yml with the public key substituted> -
 | `subset-unsigned` | 0 | none | `verified` / `derived_unsigned` | written | index served, no signature file | green, V-23 |
 | `resign-key` | 0 | none | `verified` / `mirror_signed` | written | signature file served | green, V-19 |
 | `resign-tampered` | 1 | none | `verified` / not asserted | not asserted | report shows `e2e/claims` and `e2e/none` failed with code 77 | red, V-18 |
-| `resign-tampered-failfast` | 77 | none | none | unchanged | none | red, V-18 |
+| `resign-tampered-failfast` | 77 | none | none (fail-fast abort) | unchanged | none | red, V-18 |
 | `resign-warn` | 65 | ``needs `enforce` on every source`` | none (load-time refusal) | unchanged | none | red, V-18 |
-| `tampered-enforce` | 65 | none | `refuted` / not asserted; source failure code 65 | unchanged | none | red, V-15 |
-| `tampered-verbatim` | 65 | none | `refuted` / not asserted; source failure code 65 | unchanged | none | red, V-15 |
-| `tampered-signed` | 65 | none | `refuted` / not asserted; source failure code 65 | unchanged | none | red, V-15 |
-| `expired-enforce` | 81 | none | `refuted` / not asserted; source failure code 81 | unchanged | none | red, V-15 |
+| `tampered-enforce` | 1 | none | none (absent) / `refused`; source failure code 65 | unchanged | none | red, V-15 |
+| `tampered-verbatim` | 1 | none | `refuted` / `refused`; source failure code 65 | unchanged | none | red, V-15 |
+| `tampered-signed` | 1 | none | `refuted` / `refused`; source failure code 65 | unchanged | none | red, V-15 |
+| `expired-enforce` | 1 | none | none (absent) / `refused`; source failure code 81 | unchanged | none | red, V-15 |
 | `tampered-warn` | 0 | none | `refuted` / `derived_unsigned` | written | index served, no signature file | green, V-15 |
 
 A rejected run never uploads the `mark-<case>` or `site-<case>` artifact (both are uploaded at the end of a fully successful job), so a failed assertion publishes nothing. The next run restores the newest artifact of the exact name whose run was a successful dispatch of `registry-sync.yml` in this repository (`scripts/accepted-artifact.sh`).
@@ -72,7 +72,7 @@ Each check builds a client config with `index = https://ocx-sh.github.io/e2e-mir
 | Check | Command | Expected | Half and V-row |
 |---|---|---|---|
 | `v13` | client `full`, `enforce`, upstream signer: `ocx index sync e2e.ocx.sh`; `ocx package verify [--attestation --type cyclonedx] --platform <p> <root>` with no flags and with the upstream release identity; then with an unlisted identity | sync 0; every verify 0; the unlisted identity 77 | green and red, V-13 |
-| `v14` | `ocx index sync e2e.ocx.sh` on `full` with the upstream signer, then with the mirror key | upstream signer 0; mirror key 77 | green and red, V-14 |
+| `v14` | `ocx index sync e2e.ocx.sh` on `full` with the upstream signer, then with the mirror key | upstream signer 0 | green, V-14 (the red is `full-default` in `registry-sync`) |
 | `v15` | HTTP GET on `tampered-warn/e2e.ocx.sh/c/index.json` and `.../index.json.sigstore.json` | 200; 404 | green, V-15 |
 | `v16` | client `subset-signed`, `enforce`, mirror key: `ocx package verify [--attestation --type cyclonedx] --platform linux/amd64 <root>`; image index digest and platforms through `ocx --remote index update` and `index list --platforms`; the amd64 manifest digest and the referrer counts through the GHCR API, which ocx cannot answer | verify 0; destination image index digest differs from the upstream's and lists only `linux/amd64`; the amd64 manifest has at least one signature; the image index has 0 | green (V-16), red (V-17) |
 | `v17` | for every tag of the served `subset-tags` root: destination and upstream image index digest through `ocx --remote index update` | equal for each tag; at least one tag compared | green, V-17 |

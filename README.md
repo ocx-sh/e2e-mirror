@@ -34,7 +34,7 @@ Each case is a spec under `specs/<case>/mirror.yml` with the generated workflow 
 | one workflow per spec | A signature from another workflow file does not verify | V-10 | `upstream-release.yml`, check `v10` | Red: `other-workflow:scratch` with the package identity 77; green with its own identity 0 |
 | `backfill-sbom` | A tag with no SBOM and no signature gets both from a backfill dispatch, and a second dispatch adds nothing | V-10, V-11, V-12 | `upstream-release.yml` (job `seed-backfill`) seeds `backfill-sbom:1.0.0`; then `mirror-specs-backfill-sbom.yml` with `-f mode=backfill -f dry_run=false`, twice; checks `v12` (0, 2, 2), `v10-backfill` | Green: 0 attestations after seeding, 1 per platform after the backfill and after the second one; signature and SBOM verify under the `mirror-specs-backfill-sbom.yml` identity, not `minimal-sbom`'s |
 | backfill skip | A scheduled or mirror-mode run skips backfill jobs | V-11 | `mirror-specs-minimal-sbom.yml` with `mode: mirror`, check `v11` | Red: every `backfill*` job `skipped` |
-| failed spec runs | The red SBOM cases fail in the push stage, not before | V-01, V-04, V-05 | check `run-outcome` with the run id of each failing dispatch, `workflow` the spec case | Red: a `workflow_dispatch` of `mirror-specs-<case>.yml` on this ref; `discover` succeeded; every `push*` job `failure` |
+| failed spec runs | The red SBOM cases fail in the push stage, not before | V-01, V-04, V-05 | check `run-outcome` with the run id of each failing dispatch, `workflow` the spec case and `failing_job` the failing job, e.g. `gh workflow run client-check.yml --ref hex/signing-dogfood-mirror -f case=run-outcome -f run_id=<id> -f workflow=command-broken -f failing_job=sbom` | Red: a `workflow_dispatch` of `mirror-specs-<case>.yml` on this ref; `discover` succeeded; every `<failing_job>*` job `failure`: `push` for V-01 red, `sbom` for `command-broken` and `command-broken-invalid` (V-04, V-05) |
 
 ### Registry cases (`registry-sync.yml`)
 
@@ -50,17 +50,17 @@ Each case is `registry/<case>.yml`, a sync of the upstream index `https://ocx-sh
 | `subset-unsigned` | Explicit unsigned subset | V-23 | case `subset-unsigned`; check `v23` | Green: exit 0, no signature file; `warn` warns, `off` accepts |
 | `resign-key` | Re-signing signs packages, SBOMs and the index | V-19, V-20 | case `resign-key`; checks `v19`, `v20-offline` | Green: mirror key verifies everything, also with Sigstore blocked |
 | `resign-tampered` | Unverified packages are not re-signed | V-18 | case `resign-tampered` | Red: exit 1; `e2e/claims` and `e2e/none` fail 77, neither copied |
-| `resign-tampered-failfast` | The same with `fail_fast` | V-18 | case `resign-tampered-failfast` | Red: exit 77 |
+| `resign-tampered-failfast` | The same with `fail_fast` | V-18 | case `resign-tampered-failfast` | Red: exit 77 (a fail-fast abort renders no report) |
 | `resign-warn` | `resign` needs `enforce` on every source | V-18 | case `resign-warn` | Red: exit 65 at load |
-| `tampered-enforce`, `tampered-verbatim`, `tampered-signed` | Refuted upstream catalog fails the source | V-15 | each case | Red: exit 65, nothing written |
+| `tampered-enforce`, `tampered-verbatim`, `tampered-signed` | Refuted upstream catalog fails the source | V-15 | each case | Red: process exit 1 (`on_error: continue`), source failure 65, `served_index` `refused`, nothing written; `upstream_index` `refuted` for `tampered-verbatim` and `tampered-signed`, absent for `tampered-enforce` |
 | `tampered-warn` | Refuted catalog under `warn` only warns | V-15 | case `tampered-warn`; check `v15` | Green: exit 0, no signature file served |
-| `expired-enforce` | Expired upstream index under `enforce` | V-15 | case `expired-enforce` | Red: exit 81, nothing written |
+| `expired-enforce` | Expired upstream index under `enforce` | V-15 | case `expired-enforce` | Red: process exit 1 (`on_error: continue`), source failure 81, `served_index` `refused`, nothing written |
 
 ## Dispatch order
 
 Every command uses `--ref hex/signing-dogfood-mirror` until the fixture lands.
 
-1. `gh workflow run upstream-release.yml --ref hex/signing-dogfood-mirror` publishes the two upstream releases, the `other-workflow:scratch` package and the unsigned, SBOM-less `backfill-sbom:1.0.0`.
+1. `gh workflow run upstream-release.yml --ref hex/signing-dogfood-mirror` publishes the two upstream releases, the `other-workflow:scratch` package and the unsigned, SBOM-less `backfill-sbom:1.0.0`. `seed-backfill` seeds once: after a backfill the tag has an SBOM, so re-seeding needs the package versions under `ghcr.io/ocx-sh/e2e-mirror/backfill-sbom` deleted first (a manual act), or V-12's 0 cannot be reproduced.
 2. `gh workflow run mirror-specs-<case>.yml --ref hex/signing-dogfood-mirror` per SBOM case, in mode `mirror`. Once the integrated build renders the backfill mode, dispatch `mirror-specs-backfill-sbom.yml` with `-f mode=backfill -f dry_run=false`, check `v12` with `-f target=backfill-sbom -f expected_sboms=2`, and repeat both for convergence.
 3. `gh workflow run registry-sync.yml --ref hex/signing-dogfood-mirror -f case=<case>` per registry case.
 4. `gh workflow run client-check.yml --ref hex/signing-dogfood-mirror -f case=<check>` per check. The groups `all-sbom` and `all-registry` fan out one job per check. `v11`, `v12` and `run-outcome` take `run_id`, `tags`, `target`, `expected_sboms`, `workflow`, `expected_outcome` and `failing_job`, and run on their own.
