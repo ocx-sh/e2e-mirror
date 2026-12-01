@@ -54,9 +54,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ocx-sh/setup-ocx@25fa771f8572572dc64528db89560de68a163a0e # v1.4.0
+      - uses: ocx-sh/setup-ocx@eaeb6788da6191868a1310cc2bba93233b586369 # v1.4.1
         with:
-          version: '0.6.6'
+          version: '0.6.8'
           project: ''
           cache: false
       - name: Publish and keyless-sign the scratch package
@@ -75,3 +75,36 @@ jobs:
           ocx package verify -p "$platform" \
             --certificate-identity "${GITHUB_SERVER_URL}/${GITHUB_WORKFLOW_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com "$id"
+
+  # Holds no signing identity and no secret: the tag it writes must carry neither a signature nor an SBOM.
+  seed-backfill:
+    if: github.repository == 'ocx-sh/e2e-mirror'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ocx-sh/setup-ocx@eaeb6788da6191868a1310cc2bba93233b586369 # v1.4.1
+        with:
+          version: '0.6.8'
+          project: ''
+          cache: false
+      - name: Push upstream 1.0.0 unsigned and without an SBOM
+        env:
+          OCX_AUTH_ghcr_io_USER: ${{ github.actor }}
+          OCX_AUTH_ghcr_io_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          id='ghcr.io/ocx-sh/e2e-mirror/backfill-sbom:1.0.0'
+          scripts/build-upstream.sh 1.0.0 dist/1.0.0
+          for arch in amd64 arm64; do
+            content="dist/seed/$arch"
+            mkdir -p "$content"
+            tar -xzf "dist/1.0.0/tool-1.0.0-linux-$arch.tar.gz" -C "$content" --strip-components=1
+            ocx package create "$content" -m upstream/metadata.json -o "dist/seed-$arch.tar.xz" -p "linux/$arch"
+            ocx package push --identifier "$id" --platform "linux/$arch" "dist/seed-$arch.tar.xz"
+          done

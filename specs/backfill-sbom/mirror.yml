@@ -1,0 +1,10 @@
+# V-11 / V-12 green: the tag 1.0.0 is seeded by upstream-release.yml's `seed-backfill` job unsigned and without an SBOM.
+# A mode=backfill, dry_run=false dispatch of this spec's workflow adds the SBOM and the missing signatures; a second
+# dispatch attests nothing.
+extends: ../_base.yml
+name: backfill-sbom
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/backfill-sbom
+
+sbom: {}
