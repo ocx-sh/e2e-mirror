@@ -15,8 +15,12 @@ name: client-check
 #   v08                  V-08  pypi-sbom lists the interpreter as pkg:oci, no nested SBOM
 #   v09                  V-09  pypi-sbom attested, carries the syft-version property
 #   v10                  V-10  other workflow's signature 77; one identity for mirror and backfilled tags (input tags)
+#   v10-backfill         V-10  backfill-sbom:1.0.0 (after a backfill dispatch): signature and SBOM verify under the
+#                              backfill-sbom workflow identity, not minimal-sbom's; manual, not in a group
 #   v11                  V-11  every backfill* job of run_id skipped (jobs API); manual, not in a group
-#   v12                  V-12  SBOM attestation count over tags equals expected_sboms; manual, not in a group
+#   v12                  V-12  SBOM attestation count over tags equals expected_sboms, no shadowed duplicate; manual
+#   run-outcome          run_id is a dispatch of mirror-specs-<workflow>.yml on this ref whose discover job succeeded and
+#                        whose <failing_job>* jobs concluded <expected_outcome> (V-01 red, V-04, V-05); manual
 #   v13                  V-13  full: copied signatures and SBOM attestations verify; unlisted signer 77
 #   v14                  V-14  full: client enforce + upstream publishers syncs 0; mirror key alone 77
 #   v15                  V-15  tampered-warn serves no signature file (404)
@@ -27,9 +31,13 @@ name: client-check
 #   v22                  V-22  subset-signed index: upstream signer 77, mirror key 0
 #   v23                  V-23  subset-unsigned: no signature file; warn warns, off accepts
 #
-# V-12 is a two-step dispatch: run it after a backfill with the expected count, then again after a second backfill with
-# the same count; an unchanged total is convergence. `target` is the spec case (default minimal-sbom), `tags` its
-# comma-separated tags (default 1.0.0).
+# V-12 is a three-step dispatch on `target` backfill-sbom: with expected_sboms 0 after upstream-release.yml seeded the
+# tag, with 2 after the mirror-specs-backfill-sbom.yml dispatch (-f mode=backfill -f dry_run=false), and with 2 again
+# after a second such dispatch; an unchanged count with no duplicate is convergence. `target` is the spec case
+# (default minimal-sbom), `tags` its comma-separated tags (default 1.0.0).
+#
+# The client is the canary ocx pinned in ocx.toml, not the bootstrap release setup-ocx installs: the `Require the canary
+# ocx` step fails the job otherwise, because a release build ignores index signing and syncs every variant with 0.
 on:
   workflow_dispatch:
     inputs:
@@ -50,6 +58,7 @@ on:
           - v08
           - v09
           - v10
+          - v10-backfill
           - v11
           - v12
           - v13
@@ -61,8 +70,9 @@ on:
           - v20-offline
           - v22
           - v23
+          - run-outcome
       run_id:
-        description: v11 only. Run id of a mode=mirror dispatch of a package workflow (digits)
+        description: v11 and run-outcome. Run id of a dispatch of a package workflow (digits)
         type: string
         required: false
       tags:
@@ -76,9 +86,25 @@ on:
         required: false
         default: minimal-sbom
       expected_sboms:
-        description: v12 only. Expected CycloneDX attestations over tags and both platforms (digits)
+        description: v12 only. Expected CycloneDX attestations over tags and both platforms (digits, 0 before a backfill)
         type: string
         required: false
+      workflow:
+        description: run-outcome only. Spec case whose mirror-specs-<case>.yml run_id is
+        type: string
+        required: false
+      expected_outcome:
+        description: run-outcome only. Conclusion the failing_job jobs must have
+        type: choice
+        options:
+          - failure
+          - success
+        default: failure
+      failing_job:
+        description: run-outcome only. Name prefix of the job the outcome lands in (push, or sbom)
+        type: string
+        required: false
+        default: push
 
 permissions: {}
 
@@ -97,14 +123,14 @@ jobs:
           case "$CASE" in
             all-sbom) checks='["v01-green","v01-red","v02","v03","v04-v05","v06","v07","v08","v09","v10"]' ;;
             all-registry) checks='["v13","v14","v15","v16","v17","v19","v20-offline","v22","v23"]' ;;
-            v11) checks='[]' ;;
+            v11 | run-outcome) checks='[]' ;;
             *) checks="$(jq -cn --arg c "$CASE" '[$c]')" ;;
           esac
           echo "matrix=$checks" >> "$GITHUB_OUTPUT"
 
   check:
     needs: plan
-    if: needs.plan.outputs.matrix != '[]'
+    if: github.repository == 'ocx-sh/e2e-mirror' && needs.plan.outputs.matrix != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -119,8 +145,6 @@ jobs:
       TAGS: ${{ inputs.tags }}
       TARGET: ${{ inputs.target }}
       EXPECTED_SBOMS: ${{ inputs.expected_sboms }}
-      OCX_AUTH_ghcr_io_USER: ${{ github.actor }}
-      OCX_AUTH_ghcr_io_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -130,23 +154,36 @@ jobs:
         with:
           version: '0.6.8'
           groups: default
+          cache: false
+      # The reader floor of every check below: the toolchain's ocx is a canary build that knows index signing.
+      - name: Require the canary ocx
+        run: scripts/resolve-ocx.sh
+      # The GHCR token reaches this one step only.
       - name: Check
+        env:
+          OCX_AUTH_ghcr_io_USER: ${{ github.actor }}
+          OCX_AUTH_ghcr_io_TOKEN: ${{ github.token }}
         run: scripts/expect-client.sh "$CHECK"
 
-  # The only check that reads the Actions API, so the only job with `actions: read`.
+  # The only checks that read the Actions API (v11, run-outcome), so the only job with `actions: read`.
   run-jobs:
-    if: github.repository == 'ocx-sh/e2e-mirror' && inputs.case == 'v11'
+    if: github.repository == 'ocx-sh/e2e-mirror' && (inputs.case == 'v11' || inputs.case == 'run-outcome')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
       actions: read
     env:
+      CHECK: ${{ inputs.case }}
       RUN_ID: ${{ inputs.run_id }}
-      GH_TOKEN: ${{ github.token }}
+      RUN_WORKFLOW: ${{ inputs.workflow }}
+      EXPECTED_OUTCOME: ${{ inputs.expected_outcome }}
+      FAILING_JOB: ${{ inputs.failing_job }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Check
-        run: scripts/expect-client.sh v11
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/expect-client.sh "$CHECK"

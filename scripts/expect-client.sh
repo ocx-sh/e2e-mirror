@@ -12,8 +12,12 @@
 # arrive as OCX_AUTH_ghcr_io_USER / OCX_AUTH_ghcr_io_TOKEN, the same variables ocx reads. The mirror's public key is read
 # from keys/e2e-mirror-key.pub and nowhere else.
 #
-# Inputs, all through the environment: RUN_ID (v11), TAGS (v10, v12; comma separated, default 1.0.0), TARGET and
-# EXPECTED_SBOMS (v12).
+# Inputs, all through the environment: RUN_ID (v11, run-outcome), TAGS (v10, v12; comma separated, default 1.0.0),
+# TARGET and EXPECTED_SBOMS (v12), RUN_WORKFLOW, EXPECTED_OUTCOME and FAILING_JOB (run-outcome). Each is validated
+# before use.
+#
+# The client is the canary `ocx` pinned in ocx.toml, resolved once by scripts/resolve-ocx.sh (which fails on a release
+# build: it ignores index signing, so every `ocx index sync` would exit 0). Every `ocx` below is that binary.
 set -euo pipefail
 
 check="${1:-}"
@@ -21,6 +25,7 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 key_file="$repo_root/keys/e2e-mirror-key.pub"
 
 owner_repo="ocx-sh/e2e-mirror"
+oci_tag_re='^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$'
 pkg_base="ghcr.io/$owner_repo"
 pages="https://ocx-sh.github.io/e2e-mirror"
 upstream_index="https://ocx-sh.github.io/e2e-index/keyless"
@@ -32,6 +37,15 @@ release_identity="https://github.com/ocx-sh/e2e-package/.github/workflows/releas
 index_identity="https://github.com/ocx-sh/e2e-index/.github/workflows/pages.yml@refs/heads/main"
 root_ref="e2e.ocx.sh/e2e/release:0.1.0"
 platforms=(linux/amd64 linux/arm64)
+
+case "$check" in
+  v11 | run-outcome) ;;
+  *)
+    ocx_bin="$(cd "$repo_root" && scripts/resolve-ocx.sh)"
+    ocx() { "$ocx_bin" "$@"; }
+    printf 'client: %s\n' "$ocx_bin"
+    ;;
+esac
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -92,6 +106,33 @@ finish() {
 
 # ---------------------------------------------------------------- helpers
 
+# tag_list: TAGS (default 1.0.0) split into the array `tags`, every entry an OCI tag.
+tag_list() {
+  local t
+  IFS=',' read -r -a tags <<<"${TAGS:-1.0.0}"
+  for t in "${tags[@]}"; do
+    [[ "$t" =~ $oci_tag_re ]] || {
+      echo "tags: '$t' is not an OCI tag" >&2
+      exit 64
+    }
+  done
+}
+
+# target_ref: TARGET (a spec case name, default minimal-sbom) as a package reference under the fixture's prefix.
+target_ref() {
+  local target="${TARGET:-minimal-sbom}" ref
+  [[ "$target" =~ ^[a-z0-9-]+$ ]] || {
+    echo "target must be a spec case name, got '$target'" >&2
+    exit 64
+  }
+  ref="$pkg_base/$target"
+  [[ "$ref" == "ghcr.io/ocx-sh/e2e-mirror/"* ]] || {
+    echo "target $ref is outside ghcr.io/ocx-sh/e2e-mirror/" >&2
+    exit 64
+  }
+  printf '%s\n' "$ref"
+}
+
 spec_identity() { printf 'https://github.com/%s/.github/workflows/mirror-specs-%s.yml@%s' "$owner_repo" "$1" "$wf_ref"; }
 
 # sbom_prop <document> <property name>: the value, or "absent".
@@ -135,6 +176,29 @@ plain_client() {
   export OCX_HOME
   export OCX_CONFIG="$OCX_HOME/config.toml"
   : >"$OCX_CONFIG"
+}
+
+# idx_digest <registry/repository> <tag>: the image index digest ocx records for the tag, read from a fresh home with no
+# mirror config. Only this path asks ocx; the API path (manifest_of, sigstore_referrers) stays where ocx cannot answer:
+# per-platform manifest digests and referrer counts.
+idx_digest() {
+  local home
+  home="$(mktemp -d "$work/home.XXXXXX")"
+  : >"$home/config.toml"
+  OCX_HOME="$home" OCX_CONFIG="$home/config.toml" ocx --remote index update "$1:$2" >/dev/null 2>"$err" || {
+    echo "index-update-failed"
+    return 0
+  }
+  jq -r --arg t "$2" '.tags[$t].content // "absent"' "$home/index/${1%%/*}/p/${1#*/}.json"
+}
+
+# idx_platforms <registry/repository> <tag>: sorted JSON array of the platforms of the tag's image index.
+idx_platforms() {
+  local home
+  home="$(mktemp -d "$work/home.XXXXXX")"
+  : >"$home/config.toml"
+  OCX_HOME="$home" OCX_CONFIG="$home/config.toml" ocx --remote --format json index list --platforms "$1:$2" 2>"$err" |
+    jq -c '[.items[0].platforms[] | tostring] | sort' || echo '"index-list-failed"'
 }
 
 ghcr_token() { # ghcr_token <repository>
@@ -204,6 +268,8 @@ check_v01_red() {
     # 1.1.0 carries the invalid document: it was not published, while 1.0.0 (the control) was.
     expect_exit V-01 red 79 ocx package sbom --no-verify --platform "$plat" "$pkg_base/url-index-sbom-invalid:1.1.0"
     expect_exit V-01 green 0 ocx package sbom --no-verify --platform "$plat" "$pkg_base/url-index-sbom-invalid:1.0.0"
+    # The green twin's package: the absences above are not an unreachable registry or a missing platform.
+    expect_exit V-01 green 0 ocx package sbom --no-verify --platform "$plat" "$pkg_base/url-index-sbom:1.0.0"
   done
 }
 
@@ -230,6 +296,10 @@ check_v03() {
 check_v04_v05() {
   plain_client
   local spec row plat ver
+  # Control: a package the same fixture published, so the 79s below are absences and not an unreachable registry.
+  for plat in "${platforms[@]}"; do
+    expect_exit V-04 green 0 ocx package sbom --no-verify --platform "$plat" "$pkg_base/minimal-sbom:1.0.0"
+  done
   for spec in command-broken:V-04 command-broken-invalid:V-05; do
     row="${spec#*:}"
     for plat in "${platforms[@]}"; do
@@ -299,7 +369,7 @@ check_v10() {
   # The control: the same package does verify under the workflow that really signed it.
   expect_exit V-10 green 0 ocx package verify --certificate-identity "https://github.com/$owner_repo/.github/workflows/upstream-release.yml@$wf_ref" --certificate-oidc-issuer "$issuer" "$pkg_base/other-workflow:scratch"
   # One identity covers the mirror run's tag and every backfilled tag.
-  IFS=',' read -r -a tags <<<"${TAGS:-1.0.0}"
+  tag_list
   for tag in "${tags[@]}"; do
     for plat in "${platforms[@]}"; do
       expect_exit V-10 green 0 ocx package verify --certificate-identity "$(spec_identity minimal-sbom)" --certificate-oidc-issuer "$issuer" --platform "$plat" "$pkg_base/minimal-sbom:$tag"
@@ -307,14 +377,34 @@ check_v10() {
   done
 }
 
-check_v11() {
-  local run_id="${RUN_ID:-}" repo="${GITHUB_REPOSITORY:-$owner_repo}"
+# V-10 on the backfilled package: the signature the backfill dispatch of mirror-specs-backfill-sbom.yml added to the
+# seeded, unsigned backfill-sbom:1.0.0 carries the same workflow identity as the mirror run would, and no other.
+check_v10_backfill() {
+  plain_client
+  local ref="$pkg_base/backfill-sbom:1.0.0" plat mode
+  for plat in "${platforms[@]}"; do
+    for mode in signature attestation; do
+      local flags=()
+      [ "$mode" = attestation ] && flags=(--attestation --type cyclonedx)
+      expect_exit V-10 green 0 ocx package verify "${flags[@]}" --certificate-identity "$(spec_identity backfill-sbom)" --certificate-oidc-issuer "$issuer" --platform "$plat" "$ref"
+      expect_exit V-10 red 77 ocx package verify "${flags[@]}" --certificate-identity "$(spec_identity minimal-sbom)" --certificate-oidc-issuer "$issuer" --platform "$plat" "$ref"
+    done
+  done
+}
+
+# fetch_run <run id>: the run and its jobs into $work/run.json and $work/jobs.json. The run id is digits.
+fetch_run() {
+  local run_id="$1" repo="${GITHUB_REPOSITORY:-$owner_repo}"
   [[ "$run_id" =~ ^[0-9]+$ ]] || {
     echo "run_id must be digits, got '$run_id'" >&2
     exit 64
   }
-  gh api --paginate "repos/$repo/actions/runs/$run_id" >"$work/run.json"
+  gh api "repos/$repo/actions/runs/$run_id" >"$work/run.json"
   gh api --paginate "repos/$repo/actions/runs/$run_id/jobs" --jq '.jobs[] | {name, conclusion}' | jq -s . >"$work/jobs.json"
+}
+
+check_v11() {
+  fetch_run "${RUN_ID:-}"
   jq_is V-11 red "run event" workflow_dispatch "$work/run.json" '.event'
   jq_is V-11 red "run is a generated spec workflow" true "$work/run.json" '.path | startswith(".github/workflows/mirror-specs-")'
   # The reader's floor: the run has backfill jobs to judge and mirror jobs that really ran.
@@ -323,28 +413,63 @@ check_v11() {
   jq_is V-11 red "backfill jobs not concluded skipped" 0 "$work/jobs.json" '[.[] | select((.name | startswith("backfill")) and .conclusion != "skipped")] | length'
 }
 
-# V-12: the SBOM attestation count over TAGS and both platforms, against EXPECTED_SBOMS. Dispatch after a backfill, then
-# after a second backfill with the same expectation: an unchanged count is convergence.
+# run-outcome: the evidence that a spec workflow failed where and why the red row says (V-01 red, V-04, V-05), so that
+# an absent package is not just an absent run. RUN_ID is a workflow_dispatch of mirror-specs-<RUN_WORKFLOW>.yml on this
+# ref; its `discover` job succeeded; the job named FAILING_JOB (default `push`) concluded EXPECTED_OUTCOME (default
+# `failure`; `success` makes the check the green twin).
+check_run_outcome() {
+  local wf="${RUN_WORKFLOW:-}" want="${EXPECTED_OUTCOME:-failure}" job="${FAILING_JOB:-push}"
+  [[ "$wf" =~ ^[a-z0-9-]+$ ]] || {
+    echo "workflow must be a spec case name, got '$wf'" >&2
+    exit 64
+  }
+  [[ "$want" =~ ^(failure|success)$ ]] || {
+    echo "expected_outcome must be failure or success, got '$want'" >&2
+    exit 64
+  }
+  [[ "$job" =~ ^[a-z-]+$ ]] || {
+    echo "failing_job must be a job name prefix, got '$job'" >&2
+    exit 64
+  }
+  fetch_run "${RUN_ID:-}"
+  jq_is run-outcome red "run event" workflow_dispatch "$work/run.json" '.event'
+  # shellcheck disable=SC2016 # $p, $j, $w are jq variables
+  {
+    jq_is run-outcome red "run is mirror-specs-$wf.yml" true "$work/run.json" '.path | (. == $p or startswith($p + "@"))' --arg p ".github/workflows/mirror-specs-$wf.yml"
+    jq_is run-outcome red "run is on ${wf_ref#refs/heads/}" "${wf_ref#refs/heads/}" "$work/run.json" '.head_branch'
+    jq_is run-outcome red "discover job succeeded" true "$work/jobs.json" '[.[] | select(.name == "discover" and .conclusion == "success")] | length == 1'
+    # The reader's floor: at least one job of that name exists, so "none failed" cannot mean "none ran".
+    jq_is run-outcome red "jobs named $job* found" true "$work/jobs.json" '[.[] | select(.name | startswith($j))] | length >= 1' --arg j "$job"
+    jq_is run-outcome red "every $job* job concluded $want" true "$work/jobs.json" '[.[] | select(.name | startswith($j))] | all(.[]; .conclusion == $w)' --arg j "$job" --arg w "$want"
+  }
+}
+
+# V-12: the SBOM attestation count over TAGS and both platforms, against EXPECTED_SBOMS. Dispatch with 0 after
+# upstream-release.yml seeded the tag, with the full count after the backfill, and again with the same count after a
+# second backfill: an unchanged count with no duplicate attestation is convergence.
 check_v12() {
   plain_client
-  local target="${TARGET:-minimal-sbom}" expected="${EXPECTED_SBOMS:-}" tag plat total=0 n rc
+  local ref expected="${EXPECTED_SBOMS:-}" tag plat total=0 n all rc want_pair
   [[ "$expected" =~ ^[0-9]+$ ]] || {
     echo "expected_sboms must be digits, got '$expected'" >&2
     exit 64
   }
-  [[ "$target" =~ ^[a-z0-9-]+$ ]] || {
-    echo "target must be a spec case name, got '$target'" >&2
-    exit 64
-  }
-  IFS=',' read -r -a tags <<<"${TAGS:-1.0.0}"
+  ref="$(target_ref)"
+  tag_list
+  want_pair=$((expected > 0 ? 1 : 0))
   for tag in "${tags[@]}"; do
     for plat in "${platforms[@]}"; do
       rc=0
-      ocx --format json package sbom --no-verify --type cyclonedx --platform "$plat" "$pkg_base/$target:$tag" >"$out" 2>"$err" || rc=$?
+      ocx --format json package sbom --no-verify --type cyclonedx --platform "$plat" "$ref:$tag" >"$out" 2>"$err" || rc=$?
       n=0
-      if [ "$rc" = 0 ]; then n="$(jq '[.attestations[] | select(.shadowed | not)] | length' "$out")"; fi
-      printf '[V-12 green] %s:%s %s: exit %s, %s attestation(s)\n' "$target" "$tag" "$plat" "$rc" "$n"
-      verdict V-12 green "$tag $plat carries an SBOM attestation" "$((n >= 1 ? 1 : 0))" 1
+      all=0
+      if [ "$rc" = 0 ]; then
+        n="$(jq '[.attestations[] | select(.shadowed | not)] | length' "$out")"
+        all="$(jq '.attestations | length' "$out")"
+      fi
+      printf '[V-12 green] %s:%s %s: exit %s, %s attestation(s), %s including shadowed\n' "$ref" "$tag" "$plat" "$rc" "$n" "$all"
+      verdict V-12 green "$tag $plat attestation count is 0 (before) or 1 (after)" "$n" "$want_pair"
+      verdict V-12 green "$tag $plat holds no shadowed duplicate" "$all" "$n"
       total=$((total + n))
     done
   done
@@ -384,17 +509,19 @@ check_v15() {
 
 # V-16 and the red half of V-17, on the platform-subset case.
 check_v16() {
-  local dest="$owner_repo/sync-subset-signed/$upstream_repo" tag=0.1.0 d_digest u_digest plat_digest
+  local dest="$owner_repo/sync-subset-signed/$upstream_repo" tag=0.1.0 d_digest u_digest api_digest plat_digest
   new_client subset-signed enforce mirror
   # V-16 green: per-platform signatures and SBOM attestations verify against the upstream publishers in the root.
   expect_exit V-16 green 0 ocx package verify --platform linux/amd64 "$root_ref"
   expect_exit V-16 green 0 ocx package verify --attestation --type cyclonedx --platform linux/amd64 "$root_ref"
-  d_digest="$(manifest_of "$dest" "$tag" "$work/dest-index.json")"
-  u_digest="$(manifest_of "$upstream_repo" "$tag" "$work/up-index.json")"
+  d_digest="$(idx_digest "ghcr.io/$dest" "$tag")"
+  u_digest="$(idx_digest "ghcr.io/$upstream_repo" "$tag")"
+  # The registry API is asked only for what ocx cannot answer: the amd64 manifest digest and the referrer counts.
+  api_digest="$(manifest_of "$dest" "$tag" "$work/dest-index.json")"
+  verdict V-17 red "reader floor: ocx and the registry agree on the destination index digest" "$d_digest" "$api_digest"
   # V-17 red: a platform subset is a different image index, holding only the selected platform.
   verdict V-17 red "subset-signed $tag destination index digest differs from the upstream's" "$([ "$d_digest" != "$u_digest" ] && echo differ || echo "same $d_digest")" differ
-  jq_is V-17 red "subset-signed $tag destination index holds only linux/amd64" '["linux/amd64"]' "$work/dest-index.json" \
-    '[.manifests[] | .platform.os + "/" + .platform.architecture] | sort'
+  verdict V-17 red "subset-signed $tag destination index holds only linux/amd64" '["linux/amd64"]' "$(idx_platforms "ghcr.io/$dest" "$tag")"
   # V-16: the upstream image-index signature is not copied; the reader is first shown to see a signature that exists.
   plat_digest="$(jq -r '.manifests[0].digest' "$work/dest-index.json")"
   verdict V-16 green "reader floor: signatures on the destination amd64 manifest (at least one)" "$([ "$(sigstore_referrers "$dest" "$plat_digest")" -ge 1 ] && echo ">=1" || echo 0)" ">=1"
@@ -406,8 +533,8 @@ check_v17() {
   fetch_url "$pages/subset-tags/e2e.ocx.sh/p/e2e/release.json" "$work/root.json"
   jq_is V-17 green "served root lists tags (reader floor, at least one)" true "$work/root.json" '(.tags | length) >= 1'
   while IFS= read -r tag; do
-    d_digest="$(manifest_of "$dest" "$tag" "$work/dest.json")"
-    u_digest="$(manifest_of "$upstream_repo" "$tag" "$work/up.json")"
+    d_digest="$(idx_digest "ghcr.io/$dest" "$tag")"
+    u_digest="$(idx_digest "ghcr.io/$upstream_repo" "$tag")"
     verdict V-17 green "tag $tag destination image index digest equals the upstream's" "$d_digest" "$u_digest"
     n=$((n + 1))
   done < <(jq -r '.tags | keys[]' "$work/root.json")
@@ -434,8 +561,11 @@ check_v19() {
 
 check_v20() {
   local plat
-  block_sigstore
+  # Sync the index online first (signature checking off, so no Sigstore state is created), so the red verify below
+  # resolves its tag and can fail only for the missing trust root.
   new_client resign-key off none
+  expect_exit V-20 setup 0 ocx index sync e2e.ocx.sh
+  block_sigstore
   # Red: only the upstream keyless list. The trust root cannot be fetched and none is cached.
   expect_exit V-20 red 81 ocx package verify --offline "${upstream_verify[@]}" --platform linux/amd64 "$root_ref"
   # Green: only the mirror key, for the index, the packages and their SBOM attestations.
@@ -477,7 +607,9 @@ case "$check" in
   v08) check_v08 ;;
   v09) check_v09 ;;
   v10) check_v10 ;;
+  v10-backfill) check_v10_backfill ;;
   v11) check_v11 ;;
+  run-outcome) check_run_outcome ;;
   v12) check_v12 ;;
   v13) check_v13 ;;
   v14) check_v14 ;;
