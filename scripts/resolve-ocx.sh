@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Print the absolute path of the repository toolchain's `ocx` (the canary pinned in ocx.toml) and fail unless it is a
-# canary build. setup-ocx installs a released bootstrap ocx first; that release ignores `index_signature` and
+# Print the absolute path of the repository toolchain's `ocx` (the canary pinned in ocx.toml) and fail unless it is exactly
+# the pinned canary build. setup-ocx installs a released bootstrap ocx first; that release ignores `index_signature` and
 # `index_publishers`, so a check run through it would pass for the wrong reason (every `ocx index sync` returns 0).
 #
 #   ocx_bin="$(scripts/resolve-ocx.sh)"
 #
 # The path comes from the toolchain's own composed PATH (`ocx env`), never from the ambient PATH. The reader floor is
-# the build identity: `ocx version` or `ocx about` must name a canary.
+# the build identity: `ocx version` must equal the version of the canary pinned in ocx.toml.
 set -euo pipefail
 
 dir=""
@@ -27,10 +27,16 @@ if [ -z "$dir" ]; then
 fi
 bin="$dir/ocx"
 
-identity="$("$bin" version 2>&1; "$bin" about 2>&1)"
-if ! grep -qi canary <<<"$identity"; then
-  echo "resolve-ocx: $bin is not a canary build; the client checks need one that knows index signing" >&2
-  printf '%s\n' "$identity" | head -n 6 >&2
+# ocx.toml pins ocx.sh/ocx/cli:<tag>; `ocx version` prints the tag with the first `_` after `canary` as `+`.
+tag="$(sed -n 's|^ocx = "ocx.sh/ocx/cli:\(.*\)"$|\1|p' "$(dirname "${BASH_SOURCE[0]}")/../ocx.toml")"
+if [ -z "$tag" ]; then
+  echo "resolve-ocx: ocx.toml has no ocx = \"ocx.sh/ocx/cli:<tag>\" pin" >&2
+  exit 1
+fi
+expected="${tag/canary_/canary+}"
+identity="$("$bin" version 2>&1)"
+if [ "$identity" != "$expected" ]; then
+  echo "resolve-ocx: $bin reports '$identity', ocx.toml pins '$expected'; the client checks need that exact canary" >&2
   exit 1
 fi
 printf '%s\n' "$bin"

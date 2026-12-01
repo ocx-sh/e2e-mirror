@@ -22,7 +22,7 @@ name: client-check
 #   run-outcome          run_id is a dispatch of mirror-specs-<workflow>.yml on this ref whose discover job succeeded and
 #                        whose <failing_job>* jobs concluded <expected_outcome> (V-01 red, V-04, V-05); manual
 #   v13                  V-13  full: copied signatures and SBOM attestations verify; unlisted signer 77
-#   v14                  V-14  full: client enforce + upstream publishers syncs 0; mirror key alone 77
+#   v14                  V-14  full: client enforce + upstream publishers syncs 0 (the red is full-default in registry-sync)
 #   v15                  V-15  tampered-warn serves no signature file (404)
 #   v16                  V-16/V-17  subset-signed: signatures verify, image index signature absent, digest differs
 #   v17                  V-17  subset-tags: image index digest equals the upstream's per tag
