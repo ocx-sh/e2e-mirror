@@ -4,12 +4,17 @@
 #
 #   scripts/accepted-artifact.sh <name> <dest-dir>
 #
-# Needs GH_TOKEN (actions: read) and GITHUB_REPOSITORY. An artifact is accepted only when its run is
+# Needs GH_TOKEN (actions: read) and GITHUB_REPOSITORY; RESET_STATE=true allows starting empty. The state is found
+# through the RUNS of registry-sync.yml (successful workflow_dispatch runs on hex/signing-dogfood-mirror or the current
+# ref, newest first, at most 10 pages of 100), then each run's artifacts of the exact name; the first non-expired match
+# wins. An artifact is accepted only when its run is
 #   - a run of .github/workflows/registry-sync.yml, event workflow_dispatch, conclusion success,
-#   - on the branch hex/signing-dogfood-mirror or the current ref ($GITHUB_REF_NAME),
+#   - on one of those branches,
 #   - in this repository (also as the head repository),
 # so a cache poisoned by another workflow, a pull request or a failed run is never read. The name is matched exactly,
-# never as a prefix. No accepted artifact is not an error: the first run of a case starts from nothing.
+# never as a prefix. If no run ever carried the name, the first run of a case starts from nothing. If an accepted run
+# carried it but every such artifact expired, the script FAILS CLOSED: starting empty would drop the rollback mark (or
+# the served site) unnoticed. The remedy is a dispatch with `reset_state: true`.
 set -euo pipefail
 
 name="${1:-}"
@@ -20,12 +25,27 @@ if [[ ! "$name" =~ ^(mark|site)-[a-z0-9-]+$ ]] || [ -z "$dest" ]; then
   exit 64
 fi
 
-branches=("hex/signing-dogfood-mirror" "${GITHUB_REF_NAME:-hex/signing-dogfood-mirror}")
+if [ "${RESET_STATE:-false}" = true ]; then
+  echo "reset_state: starting $name empty"
+  exit 0
+fi
 
-# Newest first; the REST filter matches the name exactly, the jq select repeats it.
-mapfile -t runs < <(gh api "repos/$repo/actions/artifacts?name=$name&per_page=100" \
-  --jq "[.artifacts[] | select(.name == \"$name\" and .expired == false and .workflow_run.id != null)] | sort_by(.created_at) | reverse | .[0:20][] | .workflow_run.id")
+branches=("hex/signing-dogfood-mirror")
+[ "${GITHUB_REF_NAME:-hex/signing-dogfood-mirror}" = "hex/signing-dogfood-mirror" ] || branches+=("$GITHUB_REF_NAME")
 
+# Newest first (run ids grow with time), across the accepted branches.
+runs=()
+for b in "${branches[@]}"; do
+  [[ "$b" =~ ^[A-Za-z0-9._/-]+$ ]] || continue
+  for page in 1 2 3 4 5 6 7 8 9 10; do
+    mapfile -t ids < <(gh api "repos/$repo/actions/workflows/registry-sync.yml/runs?event=workflow_dispatch&status=success&branch=$b&per_page=100&page=$page" --jq '.workflow_runs[].id')
+    [ "${#ids[@]}" -gt 0 ] || break
+    runs+=("${ids[@]}")
+  done
+done
+mapfile -t runs < <(printf '%s\n' "${runs[@]}" | sort -rnu)
+
+expired_run=""
 for run in "${runs[@]}"; do
   [[ "$run" =~ ^[0-9]+$ ]] || continue
   IFS=$'\t' read -r path event conclusion branch run_repo head_repo < <(gh api "repos/$repo/actions/runs/$run" \
@@ -36,9 +56,23 @@ for run in "${runs[@]}"; do
   accepted=no
   for b in "${branches[@]}"; do [ "$branch" = "$b" ] && accepted=yes; done
   [ "$accepted" = yes ] || continue
-  mkdir -p "$dest"
-  gh run download "$run" -R "$repo" -n "$name" -D "$dest"
-  echo "restored $name from run $run into $dest"
-  exit 0
+  # The REST filter matches the name exactly; the jq select repeats it.
+  state="$(gh api "repos/$repo/actions/runs/$run/artifacts?name=$name&per_page=100" \
+    --jq "[.artifacts[] | select(.name == \"$name\")] | if length == 0 then \"none\" elif any(.[]; .expired == false) then \"live\" else \"expired\" end")"
+  case "$state" in
+    live)
+      mkdir -p "$dest"
+      gh run download "$run" -R "$repo" -n "$name" -D "$dest"
+      echo "restored $name from run $run into $dest"
+      exit 0
+      ;;
+    expired) [ -n "$expired_run" ] || expired_run="$run" ;;
+  esac
 done
-echo "no accepted $name artifact; starting empty"
+
+if [ -n "$expired_run" ]; then
+  echo "accepted-artifact: $name was carried by run $expired_run but has expired; starting empty would drop that state silently." >&2
+  echo "accepted-artifact: dispatch registry-sync.yml again with reset_state: true to start empty on purpose." >&2
+  exit 1
+fi
+echo "no accepted run ever carried $name; starting empty (first run)"

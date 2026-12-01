@@ -12,6 +12,10 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: upstream-release
+  cancel-in-progress: false
+
 jobs:
   releases:
     if: github.repository == 'ocx-sh/e2e-mirror'

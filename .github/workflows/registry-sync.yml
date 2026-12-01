@@ -12,9 +12,13 @@ name: registry-sync
 #   site-<case>  the served tree `site/<case>/`.
 # At the start, scripts/accepted-artifact.sh finds the newest non-expired artifact of the EXACT name through the REST
 # API and accepts it only when its run is a successful workflow_dispatch of this very workflow file, in this
-# repository, on hex/signing-dogfood-mirror or the current ref; it downloads with `gh run download`. `GH_TOKEN`
-# (`actions: read`) exists in that one step only. A run whose deploy job failed is not `success`, so its artifacts are
+# repository, on hex/signing-dogfood-mirror or the current ref; it downloads with `gh run download`. The sync job
+# holds `actions: read`, and `GH_TOKEN` is set in that one step only. A run whose deploy job failed is not `success`, so its artifacts are
 # not accepted either and the previous ones stay in force.
+#
+# The state is found through the registry-sync RUNS (newest first), not the repository's artifact list. A run that
+# carried the name but whose artifact expired fails closed (a missing mark would read as "no mark yet" and accept a
+# rollback); the remedy is a dispatch with `reset_state: true`, which starts empty. No run ever carried it: first run.
 #
 # Pages replaces the whole site on every deploy, so the site is assembled from every case's newest accepted
 # `site-<case>` plus this run's tree: dispatching one case keeps the others. Artifacts expire (90 days by default),
@@ -24,6 +28,10 @@ name: registry-sync
 on:
   workflow_dispatch:
     inputs:
+      reset_state:
+        description: Start with no rollback mark or served tree when a carried artifact expired (see scripts/accepted-artifact.sh)
+        type: boolean
+        default: false
       case:
         description: The registry/<case>.yml to sync
         type: choice
@@ -63,6 +71,7 @@ jobs:
       actions: read
     env:
       CASE: ${{ inputs.case }}
+      RESET_STATE: ${{ inputs.reset_state }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,7 +95,7 @@ jobs:
             c="$(basename "$f" .yml)"
             scripts/accepted-artifact.sh "site-$c" "site/$c"
           done
-          scripts/accepted-artifact.sh "mark-$CASE" ".mirror-cache/$CASE"
+          scripts/accepted-artifact.sh "mark-$CASE" ".mirror-cache/$CASE/registry-sync"
       # The only step that holds the signing secrets. It runs the sync and records its exit code, never asserting.
       - name: Sync
         env:
@@ -118,15 +127,17 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: mark-${{ inputs.case }}
-          path: .mirror-cache/${{ inputs.case }}
+          path: .mirror-cache/${{ inputs.case }}/registry-sync/**/*.mark
           include-hidden-files: true
           if-no-files-found: ignore
+          retention-days: 90
       - name: Carry the served tree
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: site-${{ inputs.case }}
           path: site/${{ inputs.case }}
           if-no-files-found: ignore
+          retention-days: 90
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
