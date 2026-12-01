@@ -32,8 +32,9 @@ Each case is a spec under `specs/<case>/mirror.yml` with the generated workflow 
 | `minimal-sbom` | `sbom: {}` generates a document naming ocx-mirror | V-06, V-07 | `mirror-specs-minimal-sbom.yml`, checks `v06`, `v07` | Green: tool, components and SHA-256 hashes; wrong identity 77, spec identity 0 |
 | `pypi-sbom` | PyPI source lists the interpreter as `pkg:oci`; syft report measured | V-08, V-09 | `mirror-specs-pypi-sbom.yml`, checks `v08`, `v09` | Green: interpreter component, no nested SBOM, `ocx-mirror-sdk:syft-version` present |
 | one workflow per spec | A signature from another workflow file does not verify | V-10 | `upstream-release.yml`, check `v10` | Red: `other-workflow:scratch` with the package identity 77; green with its own identity 0 |
-| backfill | A scheduled or mirror-mode run skips backfill jobs | V-11 | `mirror-specs-minimal-sbom.yml` with `mode: mirror`, check `v11` | Red half: every `backfill*` job `skipped`; green: `mode: backfill` attests an old tag |
-| SBOM backfill | `pipeline sign` converges | V-12 | backfill dispatch twice, check `v12` twice | Green: the attestation count is the same after the second dispatch |
+| `backfill-sbom` | A tag with no SBOM and no signature gets both from a backfill dispatch, and a second dispatch adds nothing | V-10, V-11, V-12 | `upstream-release.yml` (job `seed-backfill`) seeds `backfill-sbom:1.0.0`; then `mirror-specs-backfill-sbom.yml` with `-f mode=backfill -f dry_run=false`, twice; checks `v12` (0, 2, 2), `v10-backfill` | Green: 0 attestations after seeding, 1 per platform after the backfill and after the second one; signature and SBOM verify under the `mirror-specs-backfill-sbom.yml` identity, not `minimal-sbom`'s |
+| backfill skip | A scheduled or mirror-mode run skips backfill jobs | V-11 | `mirror-specs-minimal-sbom.yml` with `mode: mirror`, check `v11` | Red: every `backfill*` job `skipped` |
+| failed spec runs | The red SBOM cases fail in the push stage, not before | V-01, V-04, V-05 | check `run-outcome` with the run id of each failing dispatch, `workflow` the spec case | Red: a `workflow_dispatch` of `mirror-specs-<case>.yml` on this ref; `discover` succeeded; every `push*` job `failure` |
 
 ### Registry cases (`registry-sync.yml`)
 
@@ -59,17 +60,19 @@ Each case is `registry/<case>.yml`, a sync of the upstream index `https://ocx-sh
 
 Every command uses `--ref hex/signing-dogfood-mirror` until the fixture lands.
 
-1. `gh workflow run upstream-release.yml --ref hex/signing-dogfood-mirror` publishes the two upstream releases and the `other-workflow:scratch` package.
-2. `gh workflow run mirror-specs-<case>.yml --ref hex/signing-dogfood-mirror` per SBOM case, in mode `mirror`. Once the integrated build renders the backfill mode, dispatch again with `-f mode=backfill`.
+1. `gh workflow run upstream-release.yml --ref hex/signing-dogfood-mirror` publishes the two upstream releases, the `other-workflow:scratch` package and the unsigned, SBOM-less `backfill-sbom:1.0.0`.
+2. `gh workflow run mirror-specs-<case>.yml --ref hex/signing-dogfood-mirror` per SBOM case, in mode `mirror`. Once the integrated build renders the backfill mode, dispatch `mirror-specs-backfill-sbom.yml` with `-f mode=backfill -f dry_run=false`, check `v12` with `-f target=backfill-sbom -f expected_sboms=2`, and repeat both for convergence.
 3. `gh workflow run registry-sync.yml --ref hex/signing-dogfood-mirror -f case=<case>` per registry case.
-4. `gh workflow run client-check.yml --ref hex/signing-dogfood-mirror -f case=<check>` per check. The groups `all-sbom` and `all-registry` fan out one job per check. `v11` and `v12` take `run_id`, `tags`, `target` and `expected_sboms`, and run on their own.
+4. `gh workflow run client-check.yml --ref hex/signing-dogfood-mirror -f case=<check>` per check. The groups `all-sbom` and `all-registry` fan out one job per check. `v11`, `v12` and `run-outcome` take `run_id`, `tags`, `target`, `expected_sboms`, `workflow`, `expected_outcome` and `failing_job`, and run on their own.
 
-`registry-sync.yml` runs one case at a time and serves all cases from one cached Pages tree, so dispatching one case keeps the others.
+`registry-sync.yml` runs one case at a time. It carries each case's rollback mark and served tree from the last successful run as artifacts (`mark-<case>`, `site-<case>`), accepted only from a successful dispatch of that workflow in this repository, and assembles the Pages site from all of them, so dispatching one case keeps the others. A case not dispatched for 90 days drops out; dispatch it again.
+
+The client checks run the canary `ocx` pinned in `ocx.toml`; a job fails at `Require the canary ocx` when the toolchain resolves a release build.
 
 ## Required settings
 
-- Actions enabled; the workflow token has read and write permission.
-- Pages source: GitHub Actions.
+- Actions enabled; the repository's default workflow permissions are **read-only** (the generated workflows declare no top-level `permissions:`, so they get exactly what that default grants; jobs that need more declare it).
+- Pages source: GitHub Actions. The `github-pages` environment must allow deployments from `hex/signing-dogfood-mirror`: its default branch policy allows only `main`, so a deploy from the feature branch is refused until the policy is widened.
 - Environment `backfill` with no required reviewer.
 - Secrets `E2E_MIRROR_SIGNING_KEY` and `E2E_MIRROR_SIGNING_KEY_PASSWORD`. Set each from stdin, for example `gh secret set E2E_MIRROR_SIGNING_KEY < key-file`, never with `--body` or argv.
 - The matching public key in `keys/e2e-mirror-key.pub`. Clients and the sync read the key only from this file.
