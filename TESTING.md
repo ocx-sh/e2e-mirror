@@ -57,10 +57,10 @@ ocx-mirror registry sync <registry/<case>.yml with the public key substituted> -
 | `resign-tampered` | 1 | none | `verified` / not asserted | not asserted | report shows `e2e/claims` and `e2e/none` failed with code 77 | red, V-18 |
 | `resign-tampered-failfast` | 77 | none | none (fail-fast abort) | unchanged | none | red, V-18 |
 | `resign-warn` | 65 | ``needs `enforce` on every source`` | none (load-time refusal) | unchanged | none | red, V-18 |
-| `tampered-enforce` | 1 | none | none (absent) / `refused`; source failure code 65 | unchanged | none | red, V-15 |
+| `tampered-enforce` | 1 | none | `refuted` / `refused`; source failure code 65 | unchanged | none | red, V-15 |
 | `tampered-verbatim` | 1 | none | `refuted` / `refused`; source failure code 65 | unchanged | none | red, V-15 |
 | `tampered-signed` | 1 | none | `refuted` / `refused`; source failure code 65 | unchanged | none | red, V-15 |
-| `expired-enforce` | 1 | none | none (absent) / `refused`; source failure code 81 | unchanged | none | red, V-15 |
+| `expired-enforce` | 1 | none | `refuted` / `refused`; source failure code 81 | unchanged | none | red, V-15 |
 | `tampered-warn` | 0 | none | `refuted` / `derived_unsigned` | written | index served, no signature file | green, V-15 |
 
 A rejected run never uploads the `mark-<case>` or `site-<case>` artifact (both are uploaded at the end of a fully successful job), so a failed assertion publishes nothing. The next run restores the newest artifact of the exact name whose run was a successful dispatch of `registry-sync.yml` in this repository (`scripts/accepted-artifact.sh`).

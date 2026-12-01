@@ -14,7 +14,7 @@
 # and a whole-run abort under `on_error: fail_fast` (77) render none, so those rows carry `-` and no report is read.
 # A refusal that must be judged by its report (not by an exit code alone) runs under `on_error: continue`: the run
 # exits 1 and the report names the source's failure code and slug, `served_index` `refused`, and the upstream_index
-# (`refuted`, or `none` = absent because nothing was judged). Case-specific assertions follow in check_extra().
+# (`refuted` for every refused source: the integrated build reports a failed check as its code and slug). Case-specific assertions follow in check_extra().
 set -euo pipefail
 
 mode="${1:-}"
@@ -40,9 +40,9 @@ expect() {
     resign-warn) echo "65|needs \`enforce\` on every source|unchanged|-|-" ;;
     resign-tampered) echo "1||skip|verified|-" ;;
     resign-tampered-failfast) echo "77||unchanged|-|-" ;;
-    tampered-enforce) echo "1||unchanged|none|refused|65" ;;
+    tampered-enforce) echo "1||unchanged|refuted|refused|65" ;;
     tampered-verbatim | tampered-signed) echo "1||unchanged|refuted|refused|65" ;;
-    expired-enforce) echo "1||unchanged|none|refused|81" ;;
+    expired-enforce) echo "1||unchanged|refuted|refused|81" ;;
     *)
       echo "no expectation for case '$1'" >&2
       exit 64
