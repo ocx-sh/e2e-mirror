@@ -41,6 +41,7 @@ expect() {
     resign-warn) echo "65|needs \`enforce\` on every source|unchanged|-|-" ;;
     resign-tampered) echo "1||unchanged|verified|unchanged" ;;
     resign-tampered-failfast) echo "77||unchanged|verified|unchanged" ;;
+    resign-foreign-sbom) echo "1||unchanged|verified|unchanged" ;;
     adopt-served) echo "0||written|verified|mirror_signed" ;;
     tampered-enforce) echo "1||unchanged|refuted|refused|65" ;;
     tampered-verbatim | tampered-signed) echo "1||unchanged|refuted|refused|65" ;;
@@ -177,6 +178,14 @@ check_extra() {
           '[.sources[].packages[] | select(.name == $pkg and .outcome == "failed" and .failure.code == 77)] | length == 1' \
           "$report/$case_name.json" >/dev/null || fail "report does not show $pkg failed with code 77"
       done
+      ;;
+    resign-foreign-sbom)
+      # V-18: the one package fails 77 `package_signer_not_listed`, not copied, because an SBOM attestation of its
+      # shared amd64 child is by another signer than the upstream publishers (resign.rs verify_all).
+      jq -e '.sources[0].packages | length == 1 and .[0].name == "e2e/release" and .[0].outcome == "failed"
+             and .[0].failure.code == 77 and .[0].failure.slug == "package_signer_not_listed"
+             and (.[0].detail | test("an SBOM attestation of sha256:[0-9a-f]{64} does not verify under the upstream publishers"))' \
+        "$report/$case_name.json" >/dev/null || fail "report does not show e2e/release failed 77 on an unverifiable SBOM attestation"
       ;;
     resign-tampered-failfast)
       # V-18: fail-fast stops after the first failed package in catalog order, which is e2e/claims, so e2e/none is

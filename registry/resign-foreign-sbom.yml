@@ -1,0 +1,45 @@
+# V-18 red. The same as resign-key.yml, but the one tag 0.1.0 of e2e/release, whose linux/amd64 child carries an SBOM
+# attestation by other-signer.yml, an identity outside the package's publishers: re-signing would launder a document it
+# cannot verify under the mirror's key, so the package fails (the mirror signs only what it verified).
+# Expected: process exit 1 (on_error continue renders the report), e2e/release failed 77 `package_signer_not_listed`
+# and not copied, upstream_index `verified`, served_index `unchanged`, served tree untouched.
+kind: registry
+
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/sync-resign-foreign-sbom
+
+# Served by registry-sync.yml under Pages /resign-foreign-sbom/; a client's index is
+# https://ocx-sh.github.io/e2e-mirror/resign-foreign-sbom/e2e.ocx.sh
+output: site/resign-foreign-sbom
+
+# Every upstream root points at oci://ghcr.io/ocx-sh/e2e-package, and rewrite_pointers stays false, so a client
+# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/sync-resign-foreign-sbom", which asks for
+# <prefix>/<upstream repository>: the landing path must end in the upstream repository.
+destination: "{upstream_repository}"
+resign:
+  sign:
+    key:
+      ref: env://E2E_MIRROR_SIGNING_KEY
+      passphrase: env://E2E_MIRROR_SIGNING_KEY_PASSWORD
+  # The key lives only in keys/e2e-mirror-key.pub; registry-sync.yml substitutes this token in a scratch copy.
+  publisher:
+    kind: key
+    key_pem: E2E_MIRROR_PUBLIC_KEY_PLACEHOLDER
+index_sign:
+  key:
+    ref: env://E2E_MIRROR_SIGNING_KEY
+    passphrase: env://E2E_MIRROR_SIGNING_KEY_PASSWORD
+on_error: continue
+
+sources:
+  - registry: e2e.ocx.sh
+    index: https://ocx-sh.github.io/e2e-index/keyless/
+    index_publishers:
+      - kind: keyless
+        oidc_issuer: https://token.actions.githubusercontent.com
+        identity: https://github.com/ocx-sh/e2e-index/.github/workflows/pages.yml@refs/heads/main
+        claims: {source_repository_identifier: "1455949056"}
+    index_signature: enforce
+    include: ["e2e/release"]
+    tags: ["0.1.0"]

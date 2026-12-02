@@ -55,6 +55,7 @@ ocx-mirror registry sync <registry/<case>.yml with the public key substituted> -
 | `subset-tags` | 0 | none | `verified` / `mirror_signed` | written | signature file served | green, V-17 |
 | `subset-unsigned` | 0 | none | `verified` / `derived_unsigned` | written | index served, no signature file | green, V-23 |
 | `resign-key` | 0 | none | `verified` / `mirror_signed` | written | signature file served | green, V-19 |
+| `resign-foreign-sbom` | 1 | none | `verified` / `unchanged` | unchanged | report holds `e2e/release` failed with code 77, slug `package_signer_not_listed`, detail naming an SBOM attestation that does not verify | red, V-18 |
 | `resign-tampered` | 1 | none | `verified` / `unchanged` | unchanged | report shows `e2e/claims` and `e2e/none` failed with code 77 | red, V-18 |
 | `resign-tampered-failfast` | 77 | none | `verified` / `unchanged` | unchanged | report holds one package, `e2e/claims`, failed with code 77 (fail-fast stops there) | red, V-18 |
 | `resign-warn` | 65 | ``needs `enforce` on every source`` | none (load-time refusal) | unchanged | none | red, V-18 |
@@ -71,7 +72,7 @@ A rejected run never uploads the `mark-<case>` or `site-<case>` artifact (both a
 
 ## Registry client checks
 
-Each check builds a client config with `index = https://ocx-sh.github.io/e2e-mirror/<case>/e2e.ocx.sh`, an `index_signature` mode, `index_publishers` (`upstream`: the e2e-index `pages.yml` keyless identity; `mirror`: `keys/e2e-mirror-key.pub`; `none`), and `[mirrors."ghcr.io"]` pointing at `ghcr.io/ocx-sh/e2e-mirror/sync-<case>`. The root is `e2e.ocx.sh/e2e/release:0.1.0`.
+Each check builds a client config with `index = https://ocx-sh.github.io/e2e-mirror/<case>/e2e.ocx.sh`, an `index_signature` mode, `index_publishers` (`upstream`: the e2e-index `pages.yml` keyless identity; `mirror`: `keys/e2e-mirror-key.pub`; `none`), and `[mirrors."ghcr.io"]` pointing at `ghcr.io/ocx-sh/e2e-mirror/sync-<case>`. The root is `e2e.ocx.sh/e2e/release:0.1.0`, except `v19` and `v20-offline`, whose `resign-key` mirror holds only `0.1.1*` and `0.1.2*` and so verify `:0.1.1`.
 
 | Check | Command | Expected | Half and V-row |
 |---|---|---|---|

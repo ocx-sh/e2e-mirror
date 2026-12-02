@@ -48,6 +48,7 @@ on:
           - resign-key
           - resign-tampered
           - resign-tampered-failfast
+          - resign-foreign-sbom
           - resign-warn
           - tampered-enforce
           - tampered-verbatim

@@ -48,7 +48,8 @@ Each case is `registry/<case>.yml`, a sync of the upstream index `https://ocx-sh
 | `subset-signed` | Subset signed by the mirror; per-platform signatures verify | V-16, V-17, V-22 | case `subset-signed`; checks `v16`, `v22` | Green: exit 0; upstream signer 77, mirror key 0 |
 | `subset-tags` | Tag and package subsets copy byte for byte | V-17 | case `subset-tags`; check `v17` | Green: destination image index digest equals the upstream's per tag |
 | `subset-unsigned` | Explicit unsigned subset | V-23 | case `subset-unsigned`; check `v23` | Green: exit 0, no signature file; `warn` warns, `off` accepts |
-| `resign-key` | Re-signing signs packages, SBOMs and the index | V-19, V-20 | case `resign-key`; checks `v19`, `v20-offline` | Green: mirror key verifies everything, also with Sigstore blocked |
+| `resign-key` | Re-signing signs packages, SBOMs and the index; tags `0.1.1*` and `0.1.2*` of `e2e/release` | V-19, V-20 | case `resign-key`; checks `v19`, `v20-offline` (root `0.1.1`) | Green: mirror key verifies everything, also with Sigstore blocked |
+| `resign-foreign-sbom` | A package with an SBOM attestation by a signer outside its publishers is not re-signed: tag `0.1.0` of `e2e/release`, whose amd64 child carries one by `other-signer.yml` | V-18 | case `resign-foreign-sbom` | Red: exit 1; `e2e/release` fails 77 `package_signer_not_listed`, not copied; `served_index` `unchanged` |
 | `resign-tampered` | Unverified packages are not re-signed | V-18 | case `resign-tampered` | Red: exit 1; `e2e/claims` and `e2e/none` fail 77, neither copied; `served_index` `unchanged` |
 | `resign-tampered-failfast` | The same with `fail_fast` | V-18 | case `resign-tampered-failfast` | Red: exit 77; the report prints and ends at `e2e/claims` failed 77, `e2e/none` is never attempted |
 | `resign-warn` | `resign` needs `enforce` on every source | V-18 | case `resign-warn` | Red: exit 65 at load |
