@@ -3,14 +3,14 @@ kind: registry
 
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g4/sync-resign-tampered-failfast
+  repository: ocx-sh/e2e-mirror/g5/sync-resign-tampered-failfast
 
 # Served by registry-sync.yml under Pages /resign-tampered-failfast/; a client's index is
 # https://ocx-sh.github.io/e2e-mirror/resign-tampered-failfast/e2e.ocx.sh
 output: site/resign-tampered-failfast
 
 # Every upstream root points at oci://ghcr.io/ocx-sh/e2e-package, and rewrite_pointers stays false, so a client
-# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/g4/sync-resign-tampered-failfast", which asks for
+# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/g5/sync-resign-tampered-failfast", which asks for
 # <prefix>/<upstream repository>: the landing path must end in the upstream repository.
 destination: "{upstream_repository}"
 resign:

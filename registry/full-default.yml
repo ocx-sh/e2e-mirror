@@ -4,14 +4,14 @@ kind: registry
 
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g4/sync-full-default
+  repository: ocx-sh/e2e-mirror/g5/sync-full-default
 
 # Served by registry-sync.yml under Pages /full-default/; a client's index is
 # https://ocx-sh.github.io/e2e-mirror/full-default/e2e.ocx.sh
 output: site/full-default
 
 # Every upstream root points at oci://ghcr.io/ocx-sh/e2e-package, and rewrite_pointers stays false, so a client
-# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/g4/sync-full-default", which asks for
+# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/g5/sync-full-default", which asks for
 # <prefix>/<upstream repository>: the landing path must end in the upstream repository.
 destination: "{upstream_repository}"
 # Six roots share one upstream repository, so their same-named tags (main, other, ...) would collide at one

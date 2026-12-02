@@ -5,7 +5,7 @@ name: pypi-sbom
 extends: ../_base.yml
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g4/pypi-sbom
+  repository: ocx-sh/e2e-mirror/g5/pypi-sbom
 
 source:
   type: pypi

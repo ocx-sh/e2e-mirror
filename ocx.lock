@@ -1,9 +1,9 @@
 [metadata]
 lock_version = 4
 declaration_hash_version = 1
-declaration_hash = "sha256:177327f3ca0b8904f3ae346daaa8eced5a05e187d222ac0ea712b15b23ad22cc"
+declaration_hash = "sha256:2d0ec0980202c39bc8dcf04428753f21313e9334b7ba96b3f7c630333b863502"
 generated_by = "ocx 0.6.8"
-generated_at = "2026-12-02T07:32:53Z"
+generated_at = "2026-12-02T08:24:30Z"
 
 [[tool]]
 name = "ocx"
@@ -23,15 +23,15 @@ declared = "ocx.sh/ocx/cli:0.6.8-canary_20261130111742"
 name = "ocx-mirror"
 group = "default"
 repository = "ghcr.io/ocx-sh/dev/mirror"
-declared = "ghcr.io/ocx-sh/dev/mirror:0.6.5-pr125_20261202071110"
+declared = "ghcr.io/ocx-sh/dev/mirror:0.6.5-pr125_20261202080647"
 
 [tool.platforms]
-"darwin/amd64" = "sha256:5d80be05711e3421e55c0c729c3a538e52dc24b8536c0e90df97313be1b2e379"
-"darwin/arm64" = "sha256:d34fb6fb5261e7c20566605791bf135e96115928cb1f89d6afad0f7aadee25ba"
-"linux/amd64" = "sha256:2a48c4c529b34df46906d2d85a94f00d07d0e2d957dc0297a836debc85e92ac2"
-"linux/arm64" = "sha256:0f464dd12af7d5af623cd1f126f341221b6bc9bf8c4e1b8c1b489a85335b9647"
-"windows/amd64" = "sha256:cbe1f9f19978ab1fd3a01ce719e9899dc58663acca929713292cb52809ac2fb3"
-"windows/arm64" = "sha256:8541fcced7f4020312149158f67cbfbf2218402560588e6f122540c8e7b19100"
+"darwin/amd64" = "sha256:b897e1f736ba6e7f6395cbf60f7d80745079f1abc0ad71061a914772639340c5"
+"darwin/arm64" = "sha256:12fb9bc5d83bbdbf0a319ee9cd2c17779fa8dceee5c230663135ff3a6c0b50fe"
+"linux/amd64" = "sha256:6ca3bd09b8c75ea06503ed2e2b334cf442b23f2d9627b83334b3359879e113dc"
+"linux/arm64" = "sha256:55580e00fa1ae2dc8992c364cdf2bfb31f8c40248600f90d2b3486c4f860ac50"
+"windows/amd64" = "sha256:f675a8ee0e0d4b4509f92e55e901b5b7b4605c7a225bc46c7fe4b7906115f1d2"
+"windows/arm64" = "sha256:a961342658efcc6fbe43ca6ddf501872b71a99c3c751f15614919ddb0445db09"
 
 [[tool]]
 name = "uv"
