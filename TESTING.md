@@ -15,7 +15,7 @@ ocx-mirror package pipeline sbom --spec specs/<case>/mirror.yml --bundles-dir ..
 ocx-mirror package pipeline push --spec specs/<case>/mirror.yml --bundles-dir ... --junit-dir ... --write-summary run-summary.json --plan plan.json
 ```
 
-Clients then run `scripts/expect-client.sh <check>` through `client-check.yml`, from a fresh `OCX_HOME`, with the canary `ocx` pinned in `ocx.toml` (`scripts/resolve-ocx.sh` fails on a release build, which ignores index signing). Packages are `ghcr.io/ocx-sh/e2e-mirror/<case>:<tag>`; platforms are `linux/amd64` and `linux/arm64`.
+Clients then run `scripts/expect-client.sh <check>` through `client-check.yml`, from a fresh `OCX_HOME`, with the canary `ocx` pinned in `ocx.toml` (`scripts/resolve-ocx.sh` fails on a release build, which ignores index signing). Packages are `ghcr.io/ocx-sh/e2e-mirror/<generation>/<case>:<tag>` (the generation is the file `GENERATION`, see README); platforms are `linux/amd64` and `linux/arm64`.
 
 | Check | Command | Expected | Half and V-row |
 |---|---|---|---|
@@ -31,7 +31,7 @@ Clients then run `scripts/expect-client.sh <check>` through `client-check.yml`, 
 | `v10` | `ocx package verify --certificate-identity <mirror-specs-minimal-sbom.yml> ... other-workflow:scratch`; the same with `upstream-release.yml` identity; then every `tags` entry of `minimal-sbom` on both platforms | first 77; second 0; every tag verifies with the one `minimal-sbom` identity | red and green, V-10 |
 | `v10-backfill` | `ocx package verify [--attestation --type cyclonedx] --certificate-identity <identity> ... backfill-sbom:1.0.0` on both platforms, after a backfill dispatch | the `mirror-specs-backfill-sbom.yml` identity 0, `minimal-sbom`'s 77, for signature and attestation | green and red, V-10 |
 | `v11` | `gh api repos/ocx-sh/e2e-mirror/actions/runs/<run_id>/jobs` for a `mode=mirror` dispatch | event `workflow_dispatch`; at least one `backfill*` job and one successful mirror job; zero `backfill*` jobs not `skipped` | red, V-11 |
-| `v12` | `ocx --format json package sbom --no-verify --type cyclonedx --platform <p> <target>:<tag>` over `tags` and both platforms, with `target` `backfill-sbom` | `expected_sboms` 0 after `seed-backfill` (each tag and platform carries none; `seed-backfill` seeds once, so reproducing the 0 later needs the package versions under `ghcr.io/ocx-sh/e2e-mirror/backfill-sbom` deleted first, a manual act); 2 after the backfill dispatch (one per platform, no shadowed duplicate); 2 again after a second dispatch | green, V-12 |
+| `v12` | `ocx --format json package sbom --no-verify --type cyclonedx --platform <p> <target>:<tag>` over `tags` and both platforms, with `target` `backfill-sbom` | `expected_sboms` 0 after `seed-backfill` (each tag and platform carries none; `seed-backfill` seeds once per generation, so reproducing the 0 later needs a new generation); 2 after the backfill dispatch (one per platform, no shadowed duplicate); 2 again after a second dispatch | green, V-12 |
 | `run-outcome` | `gh api repos/ocx-sh/e2e-mirror/actions/runs/<run_id>` and its jobs | event `workflow_dispatch`; path `mirror-specs-<workflow>.yml`; branch `hex/signing-dogfood-mirror`; job `discover` succeeded; at least one `<failing_job>*` job exists and every one concluded `<expected_outcome>` | red, V-01, V-04, V-05 |
 
 The failing spec cases are red twice over, from two checks. `run-outcome` shows the failing dispatch failed in the job the case fails in, passed as `failing_job` (`sbom` for the `command-broken*` cases once the integrated build renders the `sbom` job, `push` for V-01 red), after a successful `discover`; the package-absent checks (`v01-red`, `v04-v05`) show nothing was published, each against a control that must exist (`url-index-sbom:1.0.0`, `minimal-sbom:1.0.0`). The workflow does not assert the failure text: the exit code 65 and its message ("wrote no document", "not CycloneDX 1.5-1.7", the sha256 mismatch) are in the run's log for a reader to confirm, and the dispatched run is expected to end red.
@@ -50,7 +50,7 @@ ocx-mirror registry sync <registry/<case>.yml with the public key substituted> -
 |---|---|---|---|---|---|---|
 | `full` | 0 | none | `verified` / `verbatim` | written | `c/index.json`, its `.sigstore.json` and every root equal the upstream bytes (`cmp`) | green, V-13 and V-14 |
 | `full-default` | 0 | none | `verified` / `derived_unsigned` | written | derived `c/index.json` differs from the upstream; no signature file | red, V-14 |
-| `subset-nosigner` | 78 | `always rewrites the index` | none (load-time refusal) | unchanged | none | red, V-21 |
+| `subset-nosigner` | 78 | `always rewrites the index` | not asserted (a source refused under `fail_fast` prints the report; the exit code and message carry the case) | unchanged | none | red, V-21 |
 | `subset-signed` | 0 | none | `verified` / `mirror_signed` | written | signature file served | green, V-16 and V-22 |
 | `subset-libc-miss` | 1 | none | `verified` / `unchanged`; source failure code 78 | unchanged | `e2e/release` failed 78 `subset_selects_nothing`, detail names `linux/amd64+libc.glibc`; source slug `subset_selects_nothing` | red, Subsets (no V-row; needs an ocx-mirror build with `31650f4`) |
 | `subset-tags` | 0 | none | `verified` / `mirror_signed` | written | signature file served | green, V-17 |
@@ -69,7 +69,7 @@ ocx-mirror registry sync <registry/<case>.yml with the public key substituted> -
 
 `adopt-served` runs a chain on its own state (it removes its served tree and cache first): the spec without `index_sign` syncs a derived tree (exit 0, no signature); the spec as written is refused (exit 65, log "is not the one this mirror last published", tree unchanged); `--adopt-served-index` exits 0 and reports `served_index_adoption` `adopted` with a `sha256:` digest; the spec as written then signs (exit 0). The chain's main report is the last step's.
 
-A rejected run never uploads the `mark-<case>` or `site-<case>` artifact (both are uploaded at the end of a fully successful job; `mark-<case>` holds the rollback `*.mark` and the served-index record `*.served`), so a failed assertion publishes nothing. The next run restores the newest artifact of the exact name whose run was a successful dispatch of `registry-sync.yml` in this repository (`scripts/accepted-artifact.sh`).
+A rejected run never uploads the `mark-<generation>-<case>` or `site-<generation>-<case>` artifact (both are uploaded at the end of a fully successful job; `mark-<generation>-<case>` holds the rollback `*.mark` and the served-index record `*.served`), so a failed assertion publishes nothing. The next run restores the newest artifact of the exact name whose run was a successful dispatch of `registry-sync.yml` in this repository (`scripts/accepted-artifact.sh`).
 
 ## Registry client checks
 

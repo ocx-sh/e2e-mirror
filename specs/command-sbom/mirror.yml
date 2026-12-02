@@ -4,7 +4,7 @@ extends: ../_base.yml
 name: command-sbom
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/command-sbom
+  repository: ocx-sh/e2e-mirror/g2/command-sbom
 
 sbom:
   command: ["uvx", "--exclude-newer", "2026-12-01T00:00:00Z", "--from", "git+https://github.com/ocx-sh/ocx-mirror-sdk@0186e54de192b76aa1727eb4973c0ff30b6f608d", "ocx-mirror-sbom-syft"]

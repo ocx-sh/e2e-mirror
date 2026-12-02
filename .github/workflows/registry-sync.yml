@@ -7,11 +7,13 @@ name: registry-sync
 # Memory between runs is carried by artifacts, never by a shared cache (a cache any workflow of the repository can
 # write is a poisoning path into a job that holds signing secrets). Two artifacts per case, both uploaded at the very
 # end of a fully successful sync job (assertions included), so a rejected run records nothing:
-#   mark-<case>  the mirror's rollback mark (the highest verified upstream `expires` it has published) and its
+#   mark-<generation>-<case>  the mirror's rollback mark (the highest verified upstream `expires` it has published) and its
 #                served-index record `<as>.served` (the digest of the `c/index.json` it signed), both under its cache
 #                root `.mirror-cache/<case>`. The record must travel with the served tree below: a mirror-signed
 #                source that finds a tree it holds no record of fails 65 `served_index_unrecognized`;
-#   site-<case>  the served tree `site/<case>/`.
+#   site-<generation>-<case>  the served tree `site/<case>/`.
+# The generation is the one in GENERATION (scripts/set-generation.sh): a new one names new artifacts, so the first run of
+# a case in it starts from nothing, and the Pages site holds only the current generation's trees.
 # At the start, scripts/accepted-artifact.sh finds the newest non-expired artifact of the EXACT name through the REST
 # API and accepts it only when its run is a successful workflow_dispatch of this very workflow file, in this
 # repository, on hex/signing-dogfood-mirror or the current ref; it downloads with `gh run download`. The sync job
@@ -23,7 +25,7 @@ name: registry-sync
 # rollback); the remedy is a dispatch with `reset_state: true`, which starts empty. No run ever carried it: first run.
 #
 # Pages replaces the whole site on every deploy, so the site is assembled from every case's newest accepted
-# `site-<case>` plus this run's tree: dispatching one case keeps the others. Artifacts expire (90 days by default),
+# `site-<generation>-<case>` plus this run's tree: dispatching one case keeps the others. Artifacts expire (90 days by default),
 # which drops the cases not re-dispatched since; dispatch them again. A case with no accepted artifact is simply absent.
 #
 # The sync job holds the signing secrets and `packages: write`, so setup-ocx runs there with `cache: false`.
@@ -90,17 +92,25 @@ jobs:
       # Reader floor: the toolchain's ocx is the canary the checks and the mirror are specified against.
       - name: Require the canary ocx
         run: scripts/resolve-ocx.sh
+      - name: Read the generation
+        id: gen
+        run: |
+          gen="$(tr -d '[:space:]' <GENERATION)"
+          [[ "$gen" =~ ^g[0-9]+$ ]] || { echo "GENERATION must be g<number>, got '$gen'" >&2; exit 64; }
+          echo "value=$gen" >>"$GITHUB_OUTPUT"
       - name: Restore the accepted site and rollback mark
         env:
           GH_TOKEN: ${{ github.token }}
+          GEN: ${{ steps.gen.outputs.value }}
+          ACCEPTED_ARTIFACT_CACHE: ${{ runner.temp }}/accepted-artifact
         run: |
           set -euo pipefail
           mkdir -p site
           for f in registry/*.yml; do
             c="$(basename "$f" .yml)"
-            scripts/accepted-artifact.sh "site-$c" "site/$c"
+            scripts/accepted-artifact.sh "site-$GEN-$c" "site/$c"
           done
-          scripts/accepted-artifact.sh "mark-$CASE" ".mirror-cache/$CASE/registry-sync"
+          scripts/accepted-artifact.sh "mark-$GEN-$CASE" ".mirror-cache/$CASE/registry-sync"
       # The only step that holds the signing secrets. It runs the sync and records its exit code, never asserting.
       - name: Sync
         env:
@@ -131,7 +141,7 @@ jobs:
       - name: Carry the rollback mark and the served-index record
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: mark-${{ inputs.case }}
+          name: mark-${{ steps.gen.outputs.value }}-${{ inputs.case }}
           path: |
             .mirror-cache/${{ inputs.case }}/registry-sync/**/*.mark
             .mirror-cache/${{ inputs.case }}/registry-sync/**/*.served
@@ -141,7 +151,7 @@ jobs:
       - name: Carry the served tree
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: site-${{ inputs.case }}
+          name: site-${{ steps.gen.outputs.value }}-${{ inputs.case }}
           path: site/${{ inputs.case }}
           if-no-files-found: ignore
           retention-days: 90

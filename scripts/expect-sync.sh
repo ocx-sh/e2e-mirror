@@ -10,8 +10,8 @@
 # exit code only, because the refusal wording of those cases belongs to wave 1 of ocx-mirror), whether the
 # served tree is written, `unchanged`, or `skip` (not asserted), the report's `upstream_index` and `served_index`
 # (C-111) and, for a refused source, the source's own failure code.
-# THE REPORT RULE: the report is checked only for a case that renders one. A load-time rejection (78, 65 at load)
-# renders none, so those rows carry `-` and no report is read. A package failure under `on_error: fail_fast` prints the
+# THE REPORT RULE: the report is checked only for a case that renders one. A load-time rejection (65 at load) renders
+# none, and subset-nosigner's 78 under `fail_fast` prints one the case does not read, so those rows carry `-`. A package failure under `on_error: fail_fast` prints the
 # report, then the process exits with that package's own code (77): the report ends at the failed package.
 # A refusal that must be judged by its report (not by an exit code alone) runs under `on_error: continue`: the run
 # exits 1 and the report names the source's failure code and slug, `served_index` `refused`, and the upstream_index

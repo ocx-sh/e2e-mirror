@@ -63,12 +63,12 @@ Each case is `registry/<case>.yml`, a sync of the upstream index `https://ocx-sh
 
 Every command uses `--ref hex/signing-dogfood-mirror` until the fixture lands.
 
-1. `gh workflow run upstream-release.yml --ref hex/signing-dogfood-mirror` publishes the two upstream releases, the `other-workflow:scratch` package and the unsigned, SBOM-less `backfill-sbom:1.0.0`. `seed-backfill` seeds once: after a backfill the tag has an SBOM, so re-seeding needs the package versions under `ghcr.io/ocx-sh/e2e-mirror/backfill-sbom` deleted first (a manual act), or V-12's 0 cannot be reproduced.
+1. `gh workflow run upstream-release.yml --ref hex/signing-dogfood-mirror` publishes the two upstream releases, the `other-workflow:scratch` package and the unsigned, SBOM-less `backfill-sbom:1.0.0`. `seed-backfill` seeds once per generation: after a backfill the tag has an SBOM, so V-12's 0 is reproduced only by a new generation.
 2. `gh workflow run mirror-specs-<case>.yml --ref hex/signing-dogfood-mirror` per SBOM case, in mode `mirror`. Once the integrated build renders the backfill mode, dispatch `mirror-specs-backfill-sbom.yml` with `-f mode=backfill -f dry_run=false`, check `v12` with `-f target=backfill-sbom -f expected_sboms=2`, and repeat both for convergence.
 3. `gh workflow run registry-sync.yml --ref hex/signing-dogfood-mirror -f case=<case>` per registry case.
 4. `gh workflow run client-check.yml --ref hex/signing-dogfood-mirror -f case=<check>` per check. The groups `all-sbom` and `all-registry` fan out one job per check. `v11`, `v12` and `run-outcome` take `run_id`, `tags`, `target`, `expected_sboms`, `workflow`, `expected_outcome` and `failing_job`, and run on their own.
 
-`registry-sync.yml` runs one case at a time. It carries each case's rollback mark and served tree from the last successful run as artifacts (`mark-<case>`, `site-<case>`), accepted only from a successful dispatch of that workflow in this repository, and assembles the Pages site from all of them, so dispatching one case keeps the others. A case not dispatched for 90 days drops out; dispatch it again.
+`registry-sync.yml` runs one case at a time. It carries each case's rollback mark and served tree from the last successful run as artifacts (`mark-<generation>-<case>`, `site-<generation>-<case>`), accepted only from a successful dispatch of that workflow in this repository, and assembles the Pages site from all of them, so dispatching one case keeps the others. A case not dispatched for 90 days drops out; dispatch it again.
 
 The client checks run the canary `ocx` pinned in `ocx.toml`; a job fails at `Require the canary ocx` when the toolchain resolves a release build.
 
@@ -82,7 +82,7 @@ The client checks run the canary `ocx` pinned in `ocx.toml`; a job fails at `Req
 - Repository secrets `OCX_MIRROR_DISCORD_HOOK` and `OCX_ANNOUNCE_TOKEN`, both set to inert values. They shadow the organization secrets of the same names, because a repository secret wins over an organization secret. The fixture has no notification channel and never announces, so its workflows must not reach the real hook or the real index token.
 - With the inert hook, the `notify` job of every `mirror-specs-*` run in mirror mode fails at its POST. That one red job is expected. A run counts as green when `notify` is its only failed job; a negative case fails in its named job as well.
 
-Packages are written only under `ghcr.io/ocx-sh/e2e-mirror/*`, by workflows with the workflow token. Client checks read them with the same token.
+Packages are written only under `ghcr.io/ocx-sh/e2e-mirror/<generation>/*`, by workflows with the workflow token. Client checks read them with the same token.
 
 ## Pins
 
@@ -91,6 +91,10 @@ Packages are written only under `ghcr.io/ocx-sh/e2e-mirror/*`, by workflows with
 | Dev build of ocx-mirror | `ocx.toml`, the line `ocx-mirror = "ghcr.io/ocx-sh/dev/mirror:OCX_MIRROR_DEV_TAG_PLACEHOLDER"` | Replace the token with the dev build tag of `ghcr.io/ocx-sh/dev/mirror`, then run `ocx lock` |
 | Mirror public key | `keys/e2e-mirror-key.pub` | Holds `E2E_MIRROR_PUBLIC_KEY_PLACEHOLDER` until the key pair exists; a sync refuses the token at load |
 | `ocx-mirror-sdk` commit | `specs/command-sbom/mirror.yml`, `specs/pypi-sbom/mirror.yml`, `specs/url-index-sbom/generate.py` | A 40-hex commit; bump all three together |
+
+## Generations
+
+A pass that proves first runs needs state no earlier run left: packages that already hold a version make a mirror run plan nothing, and a registry case reports a second sync differently. The file `GENERATION` (`g2`) names a fresh namespace: every destination is `ghcr.io/ocx-sh/e2e-mirror/<generation>/...`, and the registry state artifacts carry it (`mark-<generation>-<case>`, `site-<generation>-<case>`), so the first run of a case in a new generation starts from nothing and the Pages site holds only that generation's trees. Nothing is deleted; the old generation stays where it is. To start the next one, edit `GENERATION`, run `scripts/set-generation.sh` (rewrites the spec literals; `--check` exits 65 on a stale one), regenerate the workflows and commit.
 
 ## Regenerating the workflows
 

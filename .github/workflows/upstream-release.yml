@@ -70,7 +70,7 @@ jobs:
         run: |
           set -euo pipefail
           platform='linux/amd64'
-          id='ghcr.io/ocx-sh/e2e-mirror/other-workflow:scratch'
+          id="ghcr.io/ocx-sh/e2e-mirror/$(tr -d '[:space:]' <GENERATION)/other-workflow:scratch"
           mkdir -p dist/pkg/bin
           printf '#!/bin/sh\necho scratch\n' >dist/pkg/bin/tool
           chmod 0755 dist/pkg/bin/tool
@@ -103,7 +103,7 @@ jobs:
           OCX_AUTH_ghcr_io_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          id='ghcr.io/ocx-sh/e2e-mirror/backfill-sbom:1.0.0'
+          id="ghcr.io/ocx-sh/e2e-mirror/$(tr -d '[:space:]' <GENERATION)/backfill-sbom:1.0.0"
           scripts/build-upstream.sh 1.0.0 dist/1.0.0
           for arch in amd64 arm64; do
             content="dist/seed/$arch"

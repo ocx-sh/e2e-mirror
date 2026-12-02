@@ -26,7 +26,13 @@ key_file="$repo_root/keys/e2e-mirror-key.pub"
 
 owner_repo="ocx-sh/e2e-mirror"
 oci_tag_re='^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$'
-pkg_base="ghcr.io/$owner_repo"
+# Every package this fixture writes lives under the generation in GENERATION (scripts/set-generation.sh).
+gen="$(tr -d '[:space:]' <"$repo_root/GENERATION")"
+[[ "$gen" =~ ^g[0-9]+$ ]] || {
+  echo "GENERATION must be g<number>, got '$gen'" >&2
+  exit 64
+}
+pkg_base="ghcr.io/$owner_repo/$gen"
 pages="https://ocx-sh.github.io/e2e-mirror"
 upstream_index="https://ocx-sh.github.io/e2e-index/keyless"
 upstream_repo="ocx-sh/e2e-package"
@@ -142,8 +148,8 @@ target_ref() {
     exit 64
   }
   ref="$pkg_base/$target"
-  [[ "$ref" == "ghcr.io/ocx-sh/e2e-mirror/"* ]] || {
-    echo "target $ref is outside ghcr.io/ocx-sh/e2e-mirror/" >&2
+  [[ "$ref" == "ghcr.io/ocx-sh/e2e-mirror/$gen/"* ]] || {
+    echo "target $ref is outside ghcr.io/ocx-sh/e2e-mirror/$gen/" >&2
     exit 64
   }
   printf '%s\n' "$ref"
@@ -538,7 +544,7 @@ check_v15() {
 
 # V-16 and the red half of V-17, on the platform-subset case.
 check_v16() {
-  local dest="$owner_repo/sync-subset-signed/$upstream_repo" tag=0.1.0 d_digest u_digest api_digest plat_digest
+  local dest="$owner_repo/$gen/sync-subset-signed/$upstream_repo" tag=0.1.0 d_digest u_digest api_digest plat_digest
   new_client subset-signed enforce mirror
   # V-16 green: per-platform signatures and SBOM attestations verify against the upstream publishers in the root.
   expect_exit V-16 green 0 ocx package verify --platform "${release_platforms[0]}" "$root_ref"
@@ -560,7 +566,7 @@ check_v16() {
 }
 
 check_v17() {
-  local dest="$owner_repo/sync-subset-tags/$upstream_repo" tag d_digest u_digest n=0
+  local dest="$owner_repo/$gen/sync-subset-tags/$upstream_repo" tag d_digest u_digest n=0
   fetch_url "$pages/subset-tags/e2e.ocx.sh/p/e2e/release.json" "$work/root.json"
   jq_is V-17 green "served root lists tags (reader floor, at least one)" true "$work/root.json" '(.tags | length) >= 1'
   while IFS= read -r tag; do

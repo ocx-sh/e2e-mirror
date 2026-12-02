@@ -254,15 +254,15 @@ jobs:
               RC=0
               if [ "${TEST_KIND}" = "command" ]; then
                 TEST_CMD=$(echo "${TESTS_JSON}" | jq -r ".[$i].command" | tr -d '\r')
-                ocx package test --platform "${{ matrix.platform }}" --identifier "ghcr.io/ocx-sh/e2e-mirror/command-sbom:${VERSION}" "${BUNDLE}" -- \
+                ocx package test --platform "${{ matrix.platform }}" --identifier "ghcr.io/ocx-sh/e2e-mirror/g2/command-sbom:${VERSION}" "${BUNDLE}" -- \
                   ${{ matrix.shell }} -c "${TEST_CMD}" || RC=$?
               elif [ "${TEST_KIND}" = "script" ]; then
                 TEST_SCRIPT=$(echo "${TESTS_JSON}" | jq -r ".[$i].script" | tr -d '\r')
-                ocx package test --platform "${{ matrix.platform }}" --identifier "ghcr.io/ocx-sh/e2e-mirror/command-sbom:${VERSION}" "${BUNDLE}" \
+                ocx package test --platform "${{ matrix.platform }}" --identifier "ghcr.io/ocx-sh/e2e-mirror/g2/command-sbom:${VERSION}" "${BUNDLE}" \
                   --script "${TEST_SCRIPT}" || RC=$?
               else
                 TEST_INLINE=$(echo "${TESTS_JSON}" | jq -r ".[$i].script_inline" | tr -d '\r')
-                printf '%s' "${TEST_INLINE}" | ocx package test --platform "${{ matrix.platform }}" --identifier "ghcr.io/ocx-sh/e2e-mirror/command-sbom:${VERSION}" "${BUNDLE}" \
+                printf '%s' "${TEST_INLINE}" | ocx package test --platform "${{ matrix.platform }}" --identifier "ghcr.io/ocx-sh/e2e-mirror/g2/command-sbom:${VERSION}" "${BUNDLE}" \
                   --script - || RC=$?
               fi
               END=$(date +%s)
