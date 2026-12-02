@@ -7,8 +7,10 @@ name: registry-sync
 # Memory between runs is carried by artifacts, never by a shared cache (a cache any workflow of the repository can
 # write is a poisoning path into a job that holds signing secrets). Two artifacts per case, both uploaded at the very
 # end of a fully successful sync job (assertions included), so a rejected run records nothing:
-#   mark-<case>  the mirror's rollback mark (the highest verified upstream `expires` it has published), which lives
-#                under its cache root `.mirror-cache/<case>`;
+#   mark-<case>  the mirror's rollback mark (the highest verified upstream `expires` it has published) and its
+#                served-index record `<as>.served` (the digest of the `c/index.json` it signed), both under its cache
+#                root `.mirror-cache/<case>`. The record must travel with the served tree below: a mirror-signed
+#                source that finds a tree it holds no record of fails 65 `served_index_unrecognized`;
 #   site-<case>  the served tree `site/<case>/`.
 # At the start, scripts/accepted-artifact.sh finds the newest non-expired artifact of the EXACT name through the REST
 # API and accepts it only when its run is a successful workflow_dispatch of this very workflow file, in this
@@ -123,11 +125,13 @@ jobs:
           mkdir -p site
           touch site/.nojekyll
       # From here on the job succeeded, assertions included: only now is the state carried to the next run.
-      - name: Carry the rollback mark
+      - name: Carry the rollback mark and the served-index record
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: mark-${{ inputs.case }}
-          path: .mirror-cache/${{ inputs.case }}/registry-sync/**/*.mark
+          path: |
+            .mirror-cache/${{ inputs.case }}/registry-sync/**/*.mark
+            .mirror-cache/${{ inputs.case }}/registry-sync/**/*.served
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 90
