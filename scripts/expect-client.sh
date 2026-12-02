@@ -367,13 +367,14 @@ check_v07() {
 }
 
 # pypi-sbom publishes glibc-stamped entries (spec wheels keys), which a plain --platform does not select.
+# The purl specification percent-encodes the colon of the digest in the version (sha256%3A<hex>); a literal colon is also accepted.
 check_v08() {
   plain_client
   local plat
   for plat in "${platforms[@]/%/+libc.glibc}"; do
     fetch_sbom V-08 green "$pkg_base/pypi-sbom:latest" "$plat" "$work/doc.json"
     jq_is V-08 green "$plat interpreter listed as pkg:oci/...@sha256:..." true "$work/doc.json" \
-      '[.components[]? | select((.purl // "") | test("^pkg:oci/.+@sha256:[0-9a-f]{64}"))] | length >= 1'
+      '[.components[]? | select((.purl // "") | test("^pkg:oci/[^@]+@sha256(:|%3[Aa])[0-9a-f]{64}"))] | length >= 1'
     jq_is V-08 green "$plat no nested SBOM under an OCI component" true "$work/doc.json" \
       '[.components[]? | select((.purl // "") | startswith("pkg:oci/")) | select(has("components") or any(.externalReferences[]?; .type == "bom"))] | length == 0'
   done
