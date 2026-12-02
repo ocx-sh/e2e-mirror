@@ -49,12 +49,13 @@ Each case is `registry/<case>.yml`, a sync of the upstream index `https://ocx-sh
 | `subset-tags` | Tag and package subsets copy byte for byte | V-17 | case `subset-tags`; check `v17` | Green: destination image index digest equals the upstream's per tag |
 | `subset-unsigned` | Explicit unsigned subset | V-23 | case `subset-unsigned`; check `v23` | Green: exit 0, no signature file; `warn` warns, `off` accepts |
 | `resign-key` | Re-signing signs packages, SBOMs and the index | V-19, V-20 | case `resign-key`; checks `v19`, `v20-offline` | Green: mirror key verifies everything, also with Sigstore blocked |
-| `resign-tampered` | Unverified packages are not re-signed | V-18 | case `resign-tampered` | Red: exit 1; `e2e/claims` and `e2e/none` fail 77, neither copied |
-| `resign-tampered-failfast` | The same with `fail_fast` | V-18 | case `resign-tampered-failfast` | Red: exit 77 (a fail-fast abort renders no report) |
+| `resign-tampered` | Unverified packages are not re-signed | V-18 | case `resign-tampered` | Red: exit 1; `e2e/claims` and `e2e/none` fail 77, neither copied; `served_index` `unchanged` |
+| `resign-tampered-failfast` | The same with `fail_fast` | V-18 | case `resign-tampered-failfast` | Red: exit 77; the report prints and ends at `e2e/claims` failed 77, `e2e/none` is never attempted |
 | `resign-warn` | `resign` needs `enforce` on every source | V-18 | case `resign-warn` | Red: exit 65 at load |
-| `tampered-enforce`, `tampered-verbatim`, `tampered-signed` | Refuted upstream catalog fails the source | V-15 | each case | Red: process exit 1 (`on_error: continue`), source failure 65, `served_index` `refused`, nothing written; `upstream_index` `refuted` for `tampered-verbatim` and `tampered-signed`, absent for `tampered-enforce` |
+| `tampered-enforce`, `tampered-verbatim`, `tampered-signed` | Refuted upstream catalog fails the source | V-15 | each case | Red: process exit 1 (`on_error: continue`), source failure 65, `served_index` `refused`, nothing written; `upstream_index` `refuted` |
 | `tampered-warn` | Refuted catalog under `warn` only warns | V-15 | case `tampered-warn`; check `v15` | Green: exit 0, no signature file served |
 | `expired-enforce` | Expired upstream index under `enforce` | V-15 | case `expired-enforce` | Red: process exit 1 (`on_error: continue`), source failure 81, `served_index` `refused`, nothing written |
+| `adopt-served` | A derived tree becomes mirror-signed only through the adoption act | none | case `adopt-served` | Green: a chain in one run on a clean start: derived sync 0; signed sync 65 `served_index_unrecognized`, tree untouched; `--adopt-served-index` 0, `served_index_adoption` `adopted`; signed sync 0, `mirror_signed` |
 
 ## Dispatch order
 
@@ -71,7 +72,7 @@ The client checks run the canary `ocx` pinned in `ocx.toml`; a job fails at `Req
 
 ## Required settings
 
-- Actions enabled; the repository's default workflow permissions are **read-only** (the generated workflows declare no top-level `permissions:`, so they get exactly what that default grants; jobs that need more declare it).
+- Actions enabled; the repository's default workflow permissions are **read-only** (every workflow declares `permissions: {}` at the top, and jobs that need more declare it).
 - Pages source: GitHub Actions. The `github-pages` environment must allow deployments from `hex/signing-dogfood-mirror`: its default branch policy allows only `main`, so a deploy from the feature branch is refused until the policy is widened.
 - Environment `backfill` with no required reviewer.
 - Secrets `E2E_MIRROR_SIGNING_KEY` and `E2E_MIRROR_SIGNING_KEY_PASSWORD`. Set each from stdin, for example `gh secret set E2E_MIRROR_SIGNING_KEY < key-file`, never with `--body` or argv.

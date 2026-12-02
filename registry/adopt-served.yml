@@ -1,0 +1,36 @@
+# The operator path for a derived tree that becomes mirror-signed: no V-row, the adoption act of ocx-mirror.
+# scripts/expect-sync.sh runs a chain on a clean start, this spec with `index_sign` stripped first (a derived tree), then
+# as written: exit 65 `served_index_unrecognized` (the tree has no record), `--adopt-served-index` exit 0, then exit 0 signed.
+kind: registry
+
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/sync-adopt-served
+
+# Served by registry-sync.yml under Pages /adopt-served/; a client's index is
+# https://ocx-sh.github.io/e2e-mirror/adopt-served/e2e.ocx.sh
+output: site/adopt-served
+
+# Every upstream root points at oci://ghcr.io/ocx-sh/e2e-package, and rewrite_pointers stays false, so a client
+# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/sync-adopt-served", which asks for
+# <prefix>/<upstream repository>: the landing path must end in the upstream repository.
+destination: "{upstream_repository}"
+# Six roots share one upstream repository, so their same-named tags (main, other, ...) would collide at one
+# destination; the index resolves by digest, and canonical_tags keeps every manifest referenced.
+publish_tags: false
+index_sign:
+  key:
+    ref: env://E2E_MIRROR_SIGNING_KEY
+    passphrase: env://E2E_MIRROR_SIGNING_KEY_PASSWORD
+# fail_fast so a refusal exits with its own code (65) instead of 1.
+on_error: fail_fast
+
+sources:
+  - registry: e2e.ocx.sh
+    index: https://ocx-sh.github.io/e2e-index/keyless/
+    index_publishers:
+      - kind: keyless
+        oidc_issuer: https://token.actions.githubusercontent.com
+        identity: https://github.com/ocx-sh/e2e-index/.github/workflows/pages.yml@refs/heads/main
+        claims: {source_repository_identifier: "1455949056"}
+    index_signature: enforce

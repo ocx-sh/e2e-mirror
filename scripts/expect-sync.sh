@@ -11,7 +11,8 @@
 # served tree is written, `unchanged`, or `skip` (not asserted), the report's `upstream_index` and `served_index`
 # (C-111) and, for a refused source, the source's own failure code.
 # THE REPORT RULE: the report is checked only for a case that renders one. A load-time rejection (78, 65 at load)
-# and a whole-run abort under `on_error: fail_fast` (77) render none, so those rows carry `-` and no report is read.
+# renders none, so those rows carry `-` and no report is read. A package failure under `on_error: fail_fast` prints the
+# report, then the process exits with that package's own code (77): the report ends at the failed package.
 # A refusal that must be judged by its report (not by an exit code alone) runs under `on_error: continue`: the run
 # exits 1 and the report names the source's failure code and slug, `served_index` `refused`, and the upstream_index
 # (`refuted` for every refused source: the integrated build reports a failed check as its code and slug). Case-specific assertions follow in check_extra().
@@ -38,8 +39,9 @@ expect() {
     tampered-warn) echo "0||written|refuted|derived_unsigned" ;;
     subset-nosigner) echo "78|always rewrites the index|unchanged|-|-" ;;
     resign-warn) echo "65|needs \`enforce\` on every source|unchanged|-|-" ;;
-    resign-tampered) echo "1||skip|verified|-" ;;
-    resign-tampered-failfast) echo "77||unchanged|-|-" ;;
+    resign-tampered) echo "1||unchanged|verified|unchanged" ;;
+    resign-tampered-failfast) echo "77||unchanged|verified|unchanged" ;;
+    adopt-served) echo "0||written|verified|mirror_signed" ;;
     tampered-enforce) echo "1||unchanged|refuted|refused|65" ;;
     tampered-verbatim | tampered-signed) echo "1||unchanged|refuted|refused|65" ;;
     expired-enforce) echo "1||unchanged|refuted|refused|81" ;;
@@ -59,30 +61,66 @@ tree_hash() {
   fi
 }
 
-run() {
-  mkdir -p "$report" "$RUNNER_TEMP/spec" ".mirror-cache/$case_name"
-  tree_hash "$case_name" >"$report/$case_name.tree-before"
-
-  # The one place the public key is read: keys/e2e-mirror-key.pub. A spec cannot reference a file, so the token
-  # E2E_MIRROR_PUBLIC_KEY_PLACEHOLDER in a scratch copy becomes the key as one JSON string, a valid YAML scalar.
-  # The committed spec is never changed, and a still-unset key stays the token, which the sync refuses at load.
-  spec="$RUNNER_TEMP/spec/$case_name.yml"
-  token="E2E_MIRROR_PUBLIC_KEY_PLACEHOLDER"
+# The scratch copy of registry/<case>.yml with the public key in place. The one place the public key is read:
+# keys/e2e-mirror-key.pub. A spec cannot reference a file, so the token E2E_MIRROR_PUBLIC_KEY_PLACEHOLDER becomes the
+# key as one JSON string, a valid YAML scalar. The committed spec is never changed, and a still-unset key stays the
+# token, which the sync refuses at load.
+write_spec() { # write_spec <destination file>
+  local token="E2E_MIRROR_PUBLIC_KEY_PLACEHOLDER" key_json line
   key_json="$(jq -Rs . keys/e2e-mirror-key.pub)"
   shopt -u patsub_replacement 2>/dev/null || true
   while IFS= read -r line || [ -n "$line" ]; do
     printf '%s\n' "${line//"$token"/$key_json}"
-  done <"registry/$case_name.yml" >"$spec"
+  done <"registry/$case_name.yml" >"$1"
+}
 
-  # No `set -e` around the sync: its exit code is the thing under test. Secrets arrive only through the step's
-  # environment (env:// references in the spec); nothing is echoed and `set -x` is never on.
+# One sync; report/<name>.{json,log,rc}. No `set -e` around it: its exit code is the thing under test. Secrets arrive
+# only through the step's environment (env:// references in the spec); nothing is echoed and `set -x` is never on.
+sync_step() { # sync_step <spec file> <name> [extra flags...]
+  local spec_file="$1" name="$2"
+  shift 2
   set +e
-  ocx-mirror registry sync "$spec" --cache-dir ".mirror-cache/$case_name" --format json \
-    >"$report/$case_name.json" 2>"$report/$case_name.log"
-  rc=$?
+  ocx-mirror registry sync "$spec_file" --cache-dir ".mirror-cache/$case_name" --format json "$@" \
+    >"$report/$name.json" 2>"$report/$name.log"
+  echo "$?" >"$report/$name.rc"
   set -e
-  echo "$rc" >"$report/$case_name.rc"
-  echo "sync exited $rc"
+  echo "sync $name exited $(cat "$report/$name.rc")"
+}
+
+# adopt-served: a derived tree becomes mirror-signed, which needs the adoption act. A chain on its own state, so it
+# starts clean (the carried tree, if any, is signed and a derived run over it is refused as a downgrade), and the
+# rollback mark does not outlive a run:
+#   1. the spec without `index_sign`: a derived, unsigned tree;
+#   2. the spec as written: the tree has no record, so exit 65 and nothing is written (the signature is missing, so
+#      the unchanged upstream does not short-circuit);
+#   3. --adopt-served-index: records the served index, exit 0;
+#   4. the spec as written again: signs on top of the adopted tree. These are the case's main report/<case>.* files.
+run_adopt() {
+  rm -rf "site/$case_name" ".mirror-cache/$case_name"
+  mkdir -p "$report" "$RUNNER_TEMP/spec" ".mirror-cache/$case_name"
+  tree_hash "$case_name" >"$report/$case_name.tree-before"
+  local spec="$RUNNER_TEMP/spec/$case_name.yml" derived="$RUNNER_TEMP/spec/$case_name.derived.yml"
+  write_spec "$spec"
+  awk '/^index_sign:/ { skip = 1; next } skip && /^[[:space:]]/ { next } { skip = 0; print }' "$spec" >"$derived"
+  sync_step "$derived" "$case_name.derived"
+  if [ -e "$served/c/index.json.sigstore.json" ]; then echo signed; else echo unsigned; fi >"$report/$case_name.derived.signature"
+  tree_hash "$case_name" >"$report/$case_name.derived.tree"
+  sync_step "$spec" "$case_name.refused"
+  tree_hash "$case_name" >"$report/$case_name.refused.tree"
+  sync_step "$spec" "$case_name.adopt" --adopt-served-index
+  sync_step "$spec" "$case_name"
+}
+
+run() {
+  if [ "$case_name" = adopt-served ]; then
+    run_adopt
+    return
+  fi
+  mkdir -p "$report" "$RUNNER_TEMP/spec" ".mirror-cache/$case_name"
+  tree_hash "$case_name" >"$report/$case_name.tree-before"
+  local spec="$RUNNER_TEMP/spec/$case_name.yml"
+  write_spec "$spec"
+  sync_step "$spec" "$case_name"
 }
 
 fail() {
@@ -131,14 +169,34 @@ check_extra() {
       [ ! -e "$served/c/index.json.sigstore.json" ] || fail "a signature file is served"
       ;;
     resign-tampered)
-      # V-18: each package failed with its own code 77 and was not copied. The plan defines no rule for the served
-      # index when every package failed under index_sign, so it is neither asserted here nor in the tree check.
+      # V-18: each package failed with its own code 77 and was not copied; a failed mirror-signed source is staged,
+      # so the report says `unchanged` and the tree is untouched (the expect row).
       local pkg
       for pkg in e2e/claims e2e/none; do
         jq -e --arg pkg "$pkg" \
           '[.sources[].packages[] | select(.name == $pkg and .outcome == "failed" and .failure.code == 77)] | length == 1' \
           "$report/$case_name.json" >/dev/null || fail "report does not show $pkg failed with code 77"
       done
+      ;;
+    resign-tampered-failfast)
+      # V-18: fail-fast stops after the first failed package in catalog order, which is e2e/claims, so e2e/none is
+      # never attempted and the report holds that one package. The exit code is its own (77).
+      jq -e '.sources[0].packages | length == 1 and .[0].name == "e2e/claims" and .[0].outcome == "failed" and .[0].failure.code == 77' \
+        "$report/$case_name.json" >/dev/null || fail "report does not end at e2e/claims failed with code 77"
+      ;;
+    adopt-served)
+      local step
+      [ "$(cat "$report/$case_name.derived.rc")" = 0 ] || fail "step 1 (derived sync) exited $(cat "$report/$case_name.derived.rc")"
+      [ "$(cat "$report/$case_name.derived.signature")" = unsigned ] || fail "step 1 served a signature"
+      step="$report/$case_name.refused"
+      [ "$(cat "$step.rc")" = 65 ] || fail "step 2 (no record) exited $(cat "$step.rc"), expected 65"
+      grep -qF -- "is not the one this mirror last published" "$step.log" || fail "step 2 log lacks the served_index_unrecognized message"
+      [ "$(cat "$report/$case_name.derived.tree")" = "$(cat "$step.tree")" ] || fail "step 2 changed the served tree"
+      step="$report/$case_name.adopt"
+      [ "$(cat "$step.rc")" = 0 ] || fail "step 3 (--adopt-served-index) exited $(cat "$step.rc"), expected 0"
+      jq -e '.sources[0].served_index_adoption | .outcome == "adopted" and (.digest | test("^sha256:[0-9a-f]{64}$"))' \
+        "$step.json" >/dev/null || fail "step 3 report does not show the served index adopted"
+      [ -s "$served/c/index.json.sigstore.json" ] || fail "no mirror signature served after step 4"
       ;;
   esac
 }

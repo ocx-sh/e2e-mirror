@@ -54,6 +54,7 @@ on:
           - tampered-signed
           - expired-enforce
           - tampered-warn
+          - adopt-served
 
 permissions: {}
 

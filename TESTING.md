@@ -11,7 +11,8 @@ Exit codes are ocx and ocx-mirror's: 0 success, 1 a per-package failure under `o
 ```sh
 ocx-mirror package pipeline plan --spec specs/<case>/mirror.yml --format json > plan.json
 ocx-mirror package pipeline prepare --spec specs/<case>/mirror.yml --version <v> --plan plan.json
-ocx-mirror package pipeline push --spec specs/<case>/mirror.yml ...
+ocx-mirror package pipeline sbom --spec specs/<case>/mirror.yml --bundles-dir ... --out-dir ... --plan plan.json   # only with sbom.command
+ocx-mirror package pipeline push --spec specs/<case>/mirror.yml --bundles-dir ... --junit-dir ... --write-summary run-summary.json --plan plan.json
 ```
 
 Clients then run `scripts/expect-client.sh <check>` through `client-check.yml`, from a fresh `OCX_HOME`, with the canary `ocx` pinned in `ocx.toml` (`scripts/resolve-ocx.sh` fails on a release build, which ignores index signing). Packages are `ghcr.io/ocx-sh/e2e-mirror/<case>:<tag>`; platforms are `linux/amd64` and `linux/arm64`.
@@ -43,7 +44,7 @@ The failing spec cases are red twice over, from two checks. `run-outcome` shows 
 ocx-mirror registry sync <registry/<case>.yml with the public key substituted> --cache-dir .mirror-cache/<case> --format json
 ```
 
-`check` compares the sync's exit code, a fixed log message, the report's `upstream_index` and `served_index` for the one source (a refused source must also carry its own failure code, 65 or 81, and `served_index` `refused`, never the exit code alone: those four cases run under `on_error: continue`, which renders the report and exits 1), and the served tree (`written`, or `unchanged` against the hash taken before the run). `-` marks a field the run does not produce (no report exists for a load-time rejection or a fail-fast abort, so those rows read none) or the plan does not define. A `guard` step refuses to upload a report, tree or mark that contains `PRIVATE KEY`.
+`check` compares the sync's exit code, a fixed log message, the report's `upstream_index` and `served_index` for the one source (a refused source must also carry its own failure code, 65 or 81, and `served_index` `refused`, never the exit code alone: those four cases run under `on_error: continue`, which renders the report and exits 1), and the served tree (`written`, or `unchanged` against the hash taken before the run). `-` marks a field the run does not produce (no report exists for a load-time rejection, so those rows read none; a package failure under `fail_fast` still prints one) or the plan does not define. A `guard` step refuses to upload a report, tree or mark that contains `PRIVATE KEY`.
 
 | Case | Exit | Log message | Report `upstream_index` / `served_index` | Served tree | Extra assertion | Half and V-row |
 |---|---|---|---|---|---|---|
@@ -54,16 +55,19 @@ ocx-mirror registry sync <registry/<case>.yml with the public key substituted> -
 | `subset-tags` | 0 | none | `verified` / `mirror_signed` | written | signature file served | green, V-17 |
 | `subset-unsigned` | 0 | none | `verified` / `derived_unsigned` | written | index served, no signature file | green, V-23 |
 | `resign-key` | 0 | none | `verified` / `mirror_signed` | written | signature file served | green, V-19 |
-| `resign-tampered` | 1 | none | `verified` / not asserted | not asserted | report shows `e2e/claims` and `e2e/none` failed with code 77 | red, V-18 |
-| `resign-tampered-failfast` | 77 | none | none (fail-fast abort) | unchanged | none | red, V-18 |
+| `resign-tampered` | 1 | none | `verified` / `unchanged` | unchanged | report shows `e2e/claims` and `e2e/none` failed with code 77 | red, V-18 |
+| `resign-tampered-failfast` | 77 | none | `verified` / `unchanged` | unchanged | report holds one package, `e2e/claims`, failed with code 77 (fail-fast stops there) | red, V-18 |
 | `resign-warn` | 65 | ``needs `enforce` on every source`` | none (load-time refusal) | unchanged | none | red, V-18 |
 | `tampered-enforce` | 1 | none | `refuted` / `refused`; source failure code 65 | unchanged | none | red, V-15 |
 | `tampered-verbatim` | 1 | none | `refuted` / `refused`; source failure code 65 | unchanged | none | red, V-15 |
 | `tampered-signed` | 1 | none | `refuted` / `refused`; source failure code 65 | unchanged | none | red, V-15 |
 | `expired-enforce` | 1 | none | `refuted` / `refused`; source failure code 81 | unchanged | none | red, V-15 |
 | `tampered-warn` | 0 | none | `refuted` / `derived_unsigned` | written | index served, no signature file | green, V-15 |
+| `adopt-served` | 0 | none | `verified` / `mirror_signed` | written | chain, see below | green, no V-row |
 
-A rejected run never uploads the `mark-<case>` or `site-<case>` artifact (both are uploaded at the end of a fully successful job), so a failed assertion publishes nothing. The next run restores the newest artifact of the exact name whose run was a successful dispatch of `registry-sync.yml` in this repository (`scripts/accepted-artifact.sh`).
+`adopt-served` runs a chain on its own state (it removes its served tree and cache first): the spec without `index_sign` syncs a derived tree (exit 0, no signature); the spec as written is refused (exit 65, log "is not the one this mirror last published", tree unchanged); `--adopt-served-index` exits 0 and reports `served_index_adoption` `adopted` with a `sha256:` digest; the spec as written then signs (exit 0). The chain's main report is the last step's.
+
+A rejected run never uploads the `mark-<case>` or `site-<case>` artifact (both are uploaded at the end of a fully successful job; `mark-<case>` holds the rollback `*.mark` and the served-index record `*.served`), so a failed assertion publishes nothing. The next run restores the newest artifact of the exact name whose run was a successful dispatch of `registry-sync.yml` in this repository (`scripts/accepted-artifact.sh`).
 
 ## Registry client checks
 
