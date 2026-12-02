@@ -45,7 +45,7 @@ def main() -> None:
     variant = parser.parse_args().variant
 
     builder = IndexBuilder()
-    for release in github.list_releases(OWNER, REPO):
+    for release in github.list_releases(f"{OWNER}/{REPO}"):
         if release.draft or not release.tag_name.startswith("upstream-v"):
             continue
         version = release.tag_name.removeprefix("upstream-v")
