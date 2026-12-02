@@ -171,6 +171,7 @@ check_extra() {
       ;;
     subset-unsigned | tampered-warn)
       [ -s "$served/c/index.json" ] || fail "no index served"
+      jq -e '(.tags | length) >= 1' "$served/p/e2e/release.json" >/dev/null || fail "served e2e/release root lists no tag"
       [ ! -e "$served/c/index.json.sigstore.json" ] || fail "a signature file is served"
       ;;
     resign-tampered)

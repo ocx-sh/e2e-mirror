@@ -27,4 +27,4 @@ sources:
     index_signature: enforce
     include: ["e2e/release"]
     tags: ["0.1.*"]
-    platforms: [linux/amd64]
+    platforms: [linux/amd64+libc.glibc]

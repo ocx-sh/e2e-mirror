@@ -25,4 +25,4 @@ sources:
         identity: https://github.com/ocx-sh/e2e-index/.github/workflows/pages.yml@refs/heads/main
         claims: {source_repository_identifier: "1455949056"}
     tags: ["0.1.*"]
-    platforms: [linux/amd64]
+    platforms: [linux/amd64+libc.glibc]
