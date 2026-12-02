@@ -86,7 +86,15 @@ jq_is() {
   verdict "$row" "$half" "$what" "$got" "$want"
 }
 
-canon_sha() { jq -cS . "$1" | sha256sum | cut -d' ' -f1; }
+# A missing, empty or non-JSON file hashes to "unreadable:<path>", so two absent documents never compare equal.
+canon_sha() {
+  local c
+  if c="$(jq -cS . "$1" 2>/dev/null)" && [ -n "$c" ]; then
+    printf '%s\n' "$c" | sha256sum | cut -d' ' -f1
+  else
+    printf 'unreadable:%s\n' "$1"
+  fi
+}
 
 same_json() { # same_json <row> <half> <what> <file a> <file b>
   verdict "$1" "$2" "$3 (canonical JSON sha256)" "$(canon_sha "$4")" "$(canon_sha "$5")"
@@ -96,7 +104,9 @@ differs_json() { # differs_json <row> <half> <what> <file a> <file b>
   local a b
   a="$(canon_sha "$4")"
   b="$(canon_sha "$5")"
-  if [ "$a" != "$b" ]; then verdict "$1" "$2" "$3 (canonical JSON sha256 differ)" differ differ; else verdict "$1" "$2" "$3 (canonical JSON sha256 differ)" "same $a" differ; fi
+  if [[ "$a" == unreadable:* || "$b" == unreadable:* ]]; then
+    verdict "$1" "$2" "$3 (canonical JSON sha256 differ)" "$a $b" differ
+  elif [ "$a" != "$b" ]; then verdict "$1" "$2" "$3 (canonical JSON sha256 differ)" differ differ; else verdict "$1" "$2" "$3 (canonical JSON sha256 differ)" "same $a" differ; fi
 }
 
 finish() {
@@ -147,7 +157,8 @@ fetch_sbom() {
 }
 
 # asset <version> <asset name> <dest>: a release asset of this repository's fixture upstream.
-asset() { curl -fsS --retry 3 -o "$3" "https://github.com/$owner_repo/releases/download/upstream-v$1/$2"; }
+# -L: the download URL answers with a redirect to the object store; without it curl saves an empty body and exits 0.
+asset() { curl -fsSL --retry 3 -o "$3" "https://github.com/$owner_repo/releases/download/upstream-v$1/$2"; }
 
 fetch_url() { curl -fsS --retry 3 -o "$2" "$1"; }
 http_code() { curl -s --retry 3 -o /dev/null -w '%{http_code}' "$1"; }
