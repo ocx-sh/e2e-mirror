@@ -46,6 +46,7 @@ Each case is `registry/<case>.yml`, a sync of the upstream index `https://ocx-sh
 | `full-default` | Default derived index is not the upstream's and unsigned | V-14 | case `full-default` | Red: exit 0, `c/index.json` differs, no signature file |
 | `subset-nosigner` | A subset needs an index signer | V-21 | case `subset-nosigner` | Red: exit 78 "always rewrites the index", nothing served |
 | `subset-signed` | Subset signed by the mirror; per-platform signatures verify | V-16, V-17, V-22 | case `subset-signed`; checks `v16`, `v22` | Green: exit 0; upstream signer 77, mirror key 0 |
+| `subset-libc-miss` | A subset that selects nothing is refused, never served empty | none | case `subset-libc-miss` | Red: exit 1, `e2e/release` and the source fail 78 `subset_selects_nothing`, nothing served |
 | `subset-tags` | Tag and package subsets copy byte for byte | V-17 | case `subset-tags`; check `v17` | Green: destination image index digest equals the upstream's per tag |
 | `subset-unsigned` | Explicit unsigned subset | V-23 | case `subset-unsigned`; check `v23` | Green: exit 0, no signature file; `warn` warns, `off` accepts |
 | `resign-key` | Re-signing signs packages, SBOMs and the index; tags `0.1.1*` and `0.1.2*` of `e2e/release` | V-19, V-20 | case `resign-key`; checks `v19`, `v20-offline` (root `0.1.1`) | Green: mirror key verifies everything, also with Sigstore blocked |

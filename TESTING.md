@@ -52,6 +52,7 @@ ocx-mirror registry sync <registry/<case>.yml with the public key substituted> -
 | `full-default` | 0 | none | `verified` / `derived_unsigned` | written | derived `c/index.json` differs from the upstream; no signature file | red, V-14 |
 | `subset-nosigner` | 78 | `always rewrites the index` | none (load-time refusal) | unchanged | none | red, V-21 |
 | `subset-signed` | 0 | none | `verified` / `mirror_signed` | written | signature file served | green, V-16 and V-22 |
+| `subset-libc-miss` | 1 | none | `verified` / `unchanged`; source failure code 78 | unchanged | `e2e/release` failed 78 `subset_selects_nothing`, detail names `linux/amd64+libc.glibc`; source slug `subset_selects_nothing` | red, Subsets (no V-row; needs an ocx-mirror build with `31650f4`) |
 | `subset-tags` | 0 | none | `verified` / `mirror_signed` | written | signature file served | green, V-17 |
 | `subset-unsigned` | 0 | none | `verified` / `derived_unsigned` | written | index served, no signature file | green, V-23 |
 | `resign-key` | 0 | none | `verified` / `mirror_signed` | written | signature file served | green, V-19 |

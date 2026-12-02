@@ -43,6 +43,7 @@ on:
           - full-default
           - subset-nosigner
           - subset-signed
+          - subset-libc-miss
           - subset-tags
           - subset-unsigned
           - resign-key

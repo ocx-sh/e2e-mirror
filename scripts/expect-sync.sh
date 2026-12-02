@@ -38,6 +38,7 @@ expect() {
     subset-signed | subset-tags | resign-key) echo "0||written|verified|mirror_signed" ;;
     tampered-warn) echo "0||written|refuted|derived_unsigned" ;;
     subset-nosigner) echo "78|always rewrites the index|unchanged|-|-" ;;
+    subset-libc-miss) echo "1||unchanged|verified|unchanged|78" ;;
     resign-warn) echo "65|needs \`enforce\` on every source|unchanged|-|-" ;;
     resign-tampered) echo "1||unchanged|verified|unchanged" ;;
     resign-tampered-failfast) echo "77||unchanged|verified|unchanged" ;;
@@ -189,6 +190,17 @@ check_extra() {
              and .[0].failure.code == 77 and .[0].failure.slug == "package_signer_not_listed"
              and (.[0].detail | test("an SBOM attestation of sha256:[0-9a-f]{64} does not verify under the upstream publishers"))' \
         "$report/$case_name.json" >/dev/null || fail "report does not show e2e/release failed 77 on an unverifiable SBOM attestation"
+      ;;
+    subset-libc-miss)
+      # Subsets red: plain linux/amd64 against libc.glibc entries is a near miss. The package fails 78 and its detail
+      # names the filter as written and the entry the package offers; the source refuses with the same slug, so nothing
+      # is signed or served (the tree row, registry-yml.md "A subset that selects nothing is reported").
+      jq -e '.sources[0].failure.slug == "subset_selects_nothing"
+             and (.sources[0].packages | length == 1 and .[0].name == "e2e/release" and .[0].outcome == "failed"
+                  and .[0].failure == {"code": 78, "slug": "subset_selects_nothing"}
+                  and .[0].tags_skipped >= 1
+                  and (.[0].detail | contains("platforms: [linux/amd64]") and contains("linux/amd64+libc.glibc")))' \
+        "$report/$case_name.json" >/dev/null || fail "report does not show e2e/release and the source refused 78 subset_selects_nothing, naming platforms: [linux/amd64] and the offered linux/amd64+libc.glibc"
       ;;
     resign-tampered-failfast)
       # V-18: fail-fast stops after the first failed package in catalog order, which is e2e/claims, so e2e/none is
