@@ -1,6 +1,6 @@
 # The repository toolchain: the ocx-mirror dev build under test (an exact build tag, never the rolling pr tag) and the canary ocx.
 [tools]
-ocx-mirror = "ghcr.io/ocx-sh/dev/mirror:0.6.5-pr125_20261202080647"
+ocx-mirror = "ghcr.io/ocx-sh/dev/mirror:0.6.5-pr125_20261202090031"
 ocx = "ocx.sh/ocx/cli:0.6.8-canary_20261130111742"
 # The url-index generators (`uv run`) and the syft helper (`uvx`) need uv on the runner.
 uv = "ocx.sh/astral-sh/uv:0.13.0"

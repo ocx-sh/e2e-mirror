@@ -4,7 +4,7 @@ extends: ../_base.yml
 name: command-broken-invalid
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g5/command-broken-invalid
+  repository: ocx-sh/e2e-mirror/g6/command-broken-invalid
 
 sbom:
   command: ["sh", "-c", "printf '{\"bomFormat\":\"NotAnSbom\"}' > \"$OCX_MIRROR_SBOM_OUTPUT\""]
