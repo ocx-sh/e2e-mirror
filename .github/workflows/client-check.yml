@@ -14,6 +14,7 @@ name: client-check
 #   v07                  V-07  wrong identity 77, spec workflow identity 0
 #   v08                  V-08  pypi-sbom lists the interpreter as pkg:oci, no nested SBOM
 #   v09                  V-09  pypi-sbom attested, carries the syft-version property
+#   v09-report           V-09  run_id's sbom job log holds one syft report line per platform, with bundled libs; manual
 #   v10                  V-10  other workflow's signature 77; one identity for mirror and backfilled tags (input tags)
 #   v10-backfill         V-10  backfill-sbom:1.0.0 (after a backfill dispatch): signature and SBOM verify under the
 #                              backfill-sbom workflow identity, not minimal-sbom's; manual, not in a group
@@ -71,8 +72,9 @@ on:
           - v22
           - v23
           - run-outcome
+          - v09-report
       run_id:
-        description: v11 and run-outcome. Run id of a dispatch of a package workflow (digits)
+        description: v11, run-outcome and v09-report. Run id of a dispatch of a package workflow (digits)
         type: string
         required: false
       tags:
@@ -123,7 +125,7 @@ jobs:
           case "$CASE" in
             all-sbom) checks='["v01-green","v01-red","v02","v03","v04-v05","v06","v07","v08","v09","v10"]' ;;
             all-registry) checks='["v13","v14","v15","v16","v17","v19","v20-offline","v22","v23"]' ;;
-            v11 | run-outcome) checks='[]' ;;
+            v11 | run-outcome | v09-report) checks='[]' ;;
             *) checks="$(jq -cn --arg c "$CASE" '[$c]')" ;;
           esac
           echo "matrix=$checks" >> "$GITHUB_OUTPUT"
@@ -165,9 +167,9 @@ jobs:
           OCX_AUTH_ghcr_io_TOKEN: ${{ github.token }}
         run: scripts/expect-client.sh "$CHECK"
 
-  # The only checks that read the Actions API (v11, run-outcome), so the only job with `actions: read`.
+  # The only checks that read the Actions API (v11, run-outcome, v09-report; the last also reads job logs), so the only job with `actions: read`.
   run-jobs:
-    if: github.repository == 'ocx-sh/e2e-mirror' && (inputs.case == 'v11' || inputs.case == 'run-outcome')
+    if: github.repository == 'ocx-sh/e2e-mirror' && (inputs.case == 'v11' || inputs.case == 'run-outcome' || inputs.case == 'v09-report')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

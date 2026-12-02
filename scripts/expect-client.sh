@@ -12,9 +12,10 @@
 # arrive as OCX_AUTH_ghcr_io_USER / OCX_AUTH_ghcr_io_TOKEN, the same variables ocx reads. The mirror's public key is read
 # from keys/e2e-mirror-key.pub and nowhere else.
 #
-# Inputs, all through the environment: RUN_ID (v11, run-outcome), TAGS (v10, v12; comma separated, default 1.0.0),
+# Inputs, all through the environment: RUN_ID (v11, run-outcome, v09-report), TAGS (v10, v12; comma separated, default 1.0.0),
 # TARGET and EXPECTED_SBOMS (v12), RUN_WORKFLOW, EXPECTED_OUTCOME and FAILING_JOB (run-outcome). Each is validated
-# before use.
+# before use. SBOM_LOG_DIR (v09-report) replays saved job logs (*.log) instead of reading a run: the red/green proof of
+# the check without GitHub.
 #
 # The client is the canary `ocx` pinned in ocx.toml, resolved once by scripts/resolve-ocx.sh (which fails on a release
 # build: it ignores index signing, so every `ocx index sync` would exit 0). Every `ocx` below is that binary.
@@ -51,7 +52,7 @@ platforms=(linux/amd64 linux/arm64)
 release_platforms=("${platforms[@]/%/+libc.glibc}")
 
 case "$check" in
-  v11 | run-outcome) ;;
+  v11 | run-outcome | v09-report) ;;
   *)
     ocx_bin="$(cd "$repo_root" && scripts/resolve-ocx.sh)"
     ocx() { "$ocx_bin" "$@"; }
@@ -430,7 +431,7 @@ fetch_run() {
     exit 64
   }
   gh api "repos/$repo/actions/runs/$run_id" >"$work/run.json"
-  gh api --paginate "repos/$repo/actions/runs/$run_id/jobs" --jq '.jobs[] | {name, conclusion}' | jq -s . >"$work/jobs.json"
+  gh api --paginate "repos/$repo/actions/runs/$run_id/jobs" --jq '.jobs[] | {id, name, conclusion}' | jq -s . >"$work/jobs.json"
 }
 
 check_v11() {
@@ -472,6 +473,54 @@ check_run_outcome() {
     jq_is run-outcome red "jobs named $job* found" true "$work/jobs.json" '[.[] | select(.name | startswith($j))] | length >= 1' --arg j "$job"
     jq_is run-outcome red "every $job* job concluded $want" true "$work/jobs.json" '[.[] | select(.name | startswith($j))] | all(.[]; .conclusion == $w)' --arg j "$job" --arg w "$want"
   }
+}
+
+# sbom_report_lines <log>: the report lines of one job log. The runner prefixes every line with a timestamp (and the
+# first with a byte order mark) and echoes the step's script in colour, so both are removed before the match.
+sbom_report_lines() {
+  sed -e 's/\x1b\[[0-9;]*m//g' -e 's/^\xef\xbb\xbf//' -e 's/^[0-9]\{4\}-[0-9-]*T[0-9:.]*Z //' "$1" | grep -E '^\{"platform"' || true
+}
+
+# check_report_log <label> <log>: the syft helper's `--report` line (one JSON line per platform on the mirror's stderr)
+# is in the log of an sbom job: one per platform of the spec, each with wheels, and at least one wheel with bundled libs.
+check_report_log() {
+  local label="$1" log="$2" lines="$work/report-lines" parsed="$work/report-parsed" plat
+  sbom_report_lines "$log" >"$lines"
+  jq -cR 'fromjson? | select(type == "object")' "$lines" >"$parsed"
+  verdict V-09 green "$label: report lines" "$(wc -l <"$lines" | tr -d ' ')" "${#platforms[@]}"
+  verdict V-09 green "$label: report lines that parse as JSON" "$(wc -l <"$parsed" | tr -d ' ')" "${#platforms[@]}"
+  # shellcheck disable=SC2016 # $p is a jq variable
+  for plat in "${platforms[@]/%/+libc.glibc}"; do
+    jq_is V-09 green "$label: report lines for $plat" 1 "$parsed" '[.[] | select(.platform == $p)] | length' --slurp --arg p "$plat"
+    jq_is V-09 green "$label: $plat report has wheels" true "$parsed" '[.[] | select(.platform == $p)] | (.[0].wheels // []) | (type == "array" and length > 0)' --slurp --arg p "$plat"
+    jq_is V-09 green "$label: $plat report has a wheel with bundled libs" true "$parsed" '[.[] | select(.platform == $p)] | [(.[0].wheels // [])[] | select(.bundled_libs_found > 0)] | length >= 1' --slurp --arg p "$plat"
+  done
+}
+
+# v09-report: the report of the syft helper reached the log of every sbom job of RUN_ID, a dispatch of
+# mirror-specs-pypi-sbom.yml on this ref. The mirror publishes only the document and shows the command's stdout on its
+# stderr, so a report written anywhere else is lost without any job failing: this makes that a red run.
+check_v09_report() {
+  local repo="${GITHUB_REPOSITORY:-$owner_repo}" dir="${SBOM_LOG_DIR:-}" log id n=0
+  if [ -n "$dir" ]; then
+    for log in "$dir"/*.log; do
+      [ -f "$log" ] || continue
+      n=$((n + 1))
+      check_report_log "$(basename "$log")" "$log"
+    done
+  else
+    fetch_run "${RUN_ID:-}"
+    # shellcheck disable=SC2016 # $p is a jq variable
+    jq_is V-09 green "run is mirror-specs-pypi-sbom.yml" true "$work/run.json" '.path | (. == $p or startswith($p + "@"))' --arg p ".github/workflows/mirror-specs-pypi-sbom.yml"
+    jq_is V-09 green "run is on ${wf_ref#refs/heads/}" "${wf_ref#refs/heads/}" "$work/run.json" '.head_branch'
+    while read -r id; do
+      n=$((n + 1))
+      gh api --allow-escape-sequences "repos/$repo/actions/jobs/$id/logs" >"$work/sbom-$id.log"
+      check_report_log "sbom job $id" "$work/sbom-$id.log"
+    done < <(jq -r '.[] | select((.name | startswith("sbom")) and .conclusion == "success") | .id' "$work/jobs.json")
+  fi
+  # The reader's floor: a log was read, so "no report line missing" cannot mean "no log".
+  verdict V-09 green "sbom job logs read" true "$([ "$n" -ge 1 ] && echo true || echo false)"
 }
 
 # V-12: the SBOM attestation count over TAGS and both platforms, against EXPECTED_SBOMS. Dispatch with 0 after
@@ -648,6 +697,7 @@ case "$check" in
   v10-backfill) check_v10_backfill ;;
   v11) check_v11 ;;
   run-outcome) check_run_outcome ;;
+  v09-report) check_v09_report ;;
   v12) check_v12 ;;
   v13) check_v13 ;;
   v14) check_v14 ;;

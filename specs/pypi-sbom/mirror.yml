@@ -1,5 +1,6 @@
 # V-08 / V-09 e2e: a PyPI source. The SBOM lists the pinned interpreter as pkg:oci/...@sha256:... (no nested SBOM)
-# and the syft helper's --report (written beside its output as <stem>.syft-report.json) records what syft saw.
+# and the syft helper's --report (one JSON line per platform on the mirror's stderr, so in the sbom job's log: the
+# mirror publishes only the document, a file beside it is discarded; check v09-report) records what syft saw.
 name: pypi-sbom
 extends: ../_base.yml
 target:
@@ -34,4 +35,4 @@ tests:
     command: img2pdf --help
 
 sbom:
-  command: ["uvx", "--exclude-newer", "2026-12-01T00:00:00Z", "--from", "git+https://github.com/ocx-sh/ocx-mirror-sdk@0186e54de192b76aa1727eb4973c0ff30b6f608d", "ocx-mirror-sbom-syft", "--report"]
+  command: ["uvx", "--exclude-newer", "2026-12-01T00:00:00Z", "--from", "git+https://github.com/ocx-sh/ocx-mirror-sdk@93eb2efde75d075a0c53d35df2ca8ec97e0f6846", "ocx-mirror-sbom-syft", "--report"]
