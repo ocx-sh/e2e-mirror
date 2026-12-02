@@ -165,8 +165,8 @@ check_extra() {
       ;;
     subset-signed | subset-tags | resign-key)
       [ -s "$served/c/index.json.sigstore.json" ] || fail "no mirror signature served beside the index"
-      # A subset that selects nothing still exits 0 and reports the package copied (each tag is skipped with a warning),
-      # so the served root must list a tag, or the client checks run against an empty mirror.
+      # The served root must list a tag, or the client checks run against an empty mirror: an older ocx-mirror
+      # served a signed root with no tag when its subset selected nothing (subset-libc-miss holds the refusal).
       jq -e '(.tags | length) >= 1' "$served/p/e2e/release.json" >/dev/null || fail "served e2e/release root lists no tag"
       ;;
     subset-unsigned | tampered-warn)
