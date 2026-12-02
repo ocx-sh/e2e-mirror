@@ -248,12 +248,17 @@ sigstore_referrers() {
   jq '[.manifests[]? | select((.artifactType // "") | startswith("application/vnd.dev.sigstore.bundle"))] | length' "$work/referrers.json"
 }
 
-# block_sigstore: the offline cases. The three Sigstore hosts resolve to 0.0.0.0, and the block is itself checked.
+# block_sigstore: the offline cases. Every Sigstore and TUF host ocx dials resolves to 0.0.0.0 and ::, and the block is
+# itself checked. An /etc/hosts entry for one family only lets the other fall through to DNS (an AAAA record
+# answers), so both lines are written, and the check reads every lookup path, so any real address left fails it.
+sigstore_hosts=(fulcio.sigstore.dev rekor.sigstore.dev tuf-repo-cdn.sigstore.dev oauth2.sigstore.dev)
 block_sigstore() {
   local host
-  printf '0.0.0.0 fulcio.sigstore.dev rekor.sigstore.dev tuf-repo-cdn.sigstore.dev\n' | sudo -n tee -a /etc/hosts >/dev/null
-  for host in fulcio.sigstore.dev rekor.sigstore.dev tuf-repo-cdn.sigstore.dev; do
-    verdict V-20 setup "$host resolves to" "$(getent hosts "$host" | awk '{ print $1; exit }')" 0.0.0.0
+  printf '%s %s\n' 0.0.0.0 "${sigstore_hosts[*]}" :: "${sigstore_hosts[*]}" | sudo -n tee -a /etc/hosts >/dev/null
+  for host in "${sigstore_hosts[@]}"; do
+    verdict V-20 setup "$host resolves to (getaddrinfo any, v4, v6; gethostbyname)" \
+      "$({ getent ahosts "$host"; getent ahostsv4 "$host"; getent ahostsv6 "$host"; getent hosts "$host"; } |
+        awk '{ print $1 }' | LC_ALL=C sort -u | paste -sd' ')" "0.0.0.0 ::"
   done
 }
 
