@@ -40,6 +40,9 @@ root_ref="e2e.ocx.sh/e2e/release:0.1.0"
 # (the resign-foreign-sbom case), which re-signing refuses. Its checks (v19, v20-offline) verify a clean tag.
 resign_root_ref="e2e.ocx.sh/e2e/release:0.1.1"
 platforms=(linux/amd64 linux/arm64)
+# Every e2e/release entry declares os.features libc.glibc, and ocx selects an entry that declares a feature only for a
+# --platform that names it: a plain linux/amd64 answers 79 "no manifest for platform".
+release_platforms=("${platforms[@]/%/+libc.glibc}")
 
 case "$check" in
   v11 | run-outcome) ;;
@@ -498,16 +501,21 @@ check_v12() {
 # ---------------------------------------------------------------- registry cases
 
 check_v13() {
-  local plat
+  local plat red_signature
   new_client full enforce upstream
   expect_exit V-13 green 0 ocx index sync e2e.ocx.sh
-  for plat in "${platforms[@]}"; do
+  for plat in "${release_platforms[@]}"; do
+    # The amd64 child is shared by every 0.1.0* tag and carries 19 bundles upstream, past ocx's examination cap of 8.
+    # With none of the 8 examined matching, ocx answers 65 candidate_limit_exhausted, not 77: the signer may sort past
+    # the cap. The arm64 child carries 8, so the 77 is shown there; the attestation red stays 77 on both.
+    red_signature=77
+    [ "$plat" = "${release_platforms[0]}" ] && red_signature=65
     expect_exit V-13 green 0 ocx package verify --platform "$plat" "$root_ref"
     expect_exit V-13 green 0 ocx package verify --attestation --type cyclonedx --platform "$plat" "$root_ref"
     expect_exit V-13 green 0 ocx package verify "${upstream_verify[@]}" --platform "$plat" "$root_ref"
     expect_exit V-13 green 0 ocx package verify --attestation --type cyclonedx "${upstream_verify[@]}" --platform "$plat" "$root_ref"
     # A signer list without the real signer.
-    expect_exit V-13 red 77 ocx package verify --certificate-identity "https://github.com/ocx-sh/e2e-package/.github/workflows/not-the-signer.yml@refs/heads/main" --certificate-oidc-issuer "$issuer" --platform "$plat" "$root_ref"
+    expect_exit V-13 red "$red_signature" ocx package verify --certificate-identity "https://github.com/ocx-sh/e2e-package/.github/workflows/not-the-signer.yml@refs/heads/main" --certificate-oidc-issuer "$issuer" --platform "$plat" "$root_ref"
     expect_exit V-13 red 77 ocx package verify --attestation --type cyclonedx --certificate-identity "https://github.com/ocx-sh/e2e-package/.github/workflows/not-the-signer.yml@refs/heads/main" --certificate-oidc-issuer "$issuer" --platform "$plat" "$root_ref"
   done
 }
@@ -528,8 +536,8 @@ check_v16() {
   local dest="$owner_repo/sync-subset-signed/$upstream_repo" tag=0.1.0 d_digest u_digest api_digest plat_digest
   new_client subset-signed enforce mirror
   # V-16 green: per-platform signatures and SBOM attestations verify against the upstream publishers in the root.
-  expect_exit V-16 green 0 ocx package verify --platform linux/amd64 "$root_ref"
-  expect_exit V-16 green 0 ocx package verify --attestation --type cyclonedx --platform linux/amd64 "$root_ref"
+  expect_exit V-16 green 0 ocx package verify --platform "${release_platforms[0]}" "$root_ref"
+  expect_exit V-16 green 0 ocx package verify --attestation --type cyclonedx --platform "${release_platforms[0]}" "$root_ref"
   d_digest="$(idx_digest "ghcr.io/$dest" "$tag")"
   u_digest="$(idx_digest "ghcr.io/$upstream_repo" "$tag")"
   # The registry API is asked only for what ocx cannot answer: the amd64 manifest digest and the referrer counts.
@@ -563,7 +571,7 @@ check_v19() {
   local plat
   new_client resign-key enforce mirror
   expect_exit V-19 green 0 ocx index sync e2e.ocx.sh
-  for plat in "${platforms[@]}"; do
+  for plat in "${release_platforms[@]}"; do
     expect_exit V-19 green 0 ocx package verify "${key_verify[@]}" --platform "$plat" "$resign_root_ref"
     expect_exit V-19 green 0 ocx package verify "${key_verify[@]}" --attestation --type cyclonedx --platform "$plat" "$resign_root_ref"
   done
@@ -585,11 +593,11 @@ check_v20() {
   expect_exit V-20 setup 0 ocx index sync e2e.ocx.sh
   block_sigstore
   # Red: only the upstream keyless list. The trust root cannot be fetched and none is cached.
-  expect_exit V-20 red 81 ocx package verify --offline "${upstream_verify[@]}" --platform linux/amd64 "$resign_root_ref"
+  expect_exit V-20 red 81 ocx package verify --offline "${upstream_verify[@]}" --platform "${release_platforms[0]}" "$resign_root_ref"
   # Green: only the mirror key, for the index, the packages and their SBOM attestations.
   new_client resign-key enforce mirror
   expect_exit V-20 green 0 ocx index sync e2e.ocx.sh
-  for plat in "${platforms[@]}"; do
+  for plat in "${release_platforms[@]}"; do
     expect_exit V-20 green 0 ocx package verify --offline "${key_verify[@]}" --platform "$plat" "$resign_root_ref"
     expect_exit V-20 green 0 ocx package verify --offline "${key_verify[@]}" --attestation --type cyclonedx --platform "$plat" "$resign_root_ref"
   done

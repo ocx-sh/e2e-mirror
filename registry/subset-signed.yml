@@ -31,4 +31,6 @@ sources:
     index_signature: enforce
     include: ["e2e/release"]
     tags: ["0.1.*"]
-    platforms: [linux/amd64]
+    # Every e2e/release entry declares os.features libc.glibc, and a descriptor with os.features is selected only by a
+    # wanted platform that lists them (registry-yml.md, `tags` and `platforms`): a plain linux/amd64 skips every tag.
+    platforms: [linux/amd64+libc.glibc]
