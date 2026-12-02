@@ -352,10 +352,11 @@ check_v07() {
   done
 }
 
+# pypi-sbom publishes glibc-stamped entries (spec wheels keys), which a plain --platform does not select.
 check_v08() {
   plain_client
   local plat
-  for plat in "${platforms[@]}"; do
+  for plat in "${platforms[@]/%/+libc.glibc}"; do
     fetch_sbom V-08 green "$pkg_base/pypi-sbom:latest" "$plat" "$work/doc.json"
     jq_is V-08 green "$plat interpreter listed as pkg:oci/...@sha256:..." true "$work/doc.json" \
       '[.components[]? | select((.purl // "") | test("^pkg:oci/.+@sha256:[0-9a-f]{64}"))] | length >= 1'
@@ -367,7 +368,7 @@ check_v08() {
 check_v09() {
   plain_client
   local ref="$pkg_base/pypi-sbom:latest" plat
-  for plat in "${platforms[@]}"; do
+  for plat in "${platforms[@]/%/+libc.glibc}"; do
     expect_exit V-09 green 0 ocx package verify --attestation --type cyclonedx --certificate-identity "$(spec_identity pypi-sbom)" --certificate-oidc-issuer "$issuer" --platform "$plat" "$ref"
     fetch_sbom V-09 green "$ref" "$plat" "$work/doc.json"
     jq_is V-09 green "$plat ocx-mirror-sdk:syft-version is present" true "$work/doc.json" \

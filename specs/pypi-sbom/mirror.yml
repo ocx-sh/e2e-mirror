@@ -15,10 +15,11 @@ python:
   abi: cp314
   interpreter_package: "ocx.sh/astral-sh/python-build-standalone:3.14.9"
 
-# Plain linux keys default to [any] (fail closed); img2pdf's lxml and Pillow ship only manylinux wheels.
+# glibc keys: img2pdf's lxml ships only manylinux wheels, and the interpreter offers only libc-stamped entries, which a
+# plain key cannot select (an offer's os.features must be a subset of the key's). Default filter: [manylinux, any].
 wheels:
-  linux/amd64: [manylinux, any]
-  linux/arm64: [manylinux, any]
+  linux/amd64+libc.glibc: ~
+  linux/arm64+libc.glibc: ~
 
 versions:
   new_per_run: 1
