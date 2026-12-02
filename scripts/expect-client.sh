@@ -598,13 +598,13 @@ check_v20() {
   expect_exit V-20 setup 0 ocx index sync e2e.ocx.sh
   block_sigstore
   # Red: only the upstream keyless list. The trust root cannot be fetched and none is cached.
-  expect_exit V-20 red 81 ocx package verify --offline "${upstream_verify[@]}" --platform "${release_platforms[0]}" "$resign_root_ref"
+  expect_exit V-20 red 81 ocx --offline package verify "${upstream_verify[@]}" --platform "${release_platforms[0]}" "$resign_root_ref"
   # Green: only the mirror key, for the index, the packages and their SBOM attestations.
   new_client resign-key enforce mirror
   expect_exit V-20 green 0 ocx index sync e2e.ocx.sh
   for plat in "${release_platforms[@]}"; do
-    expect_exit V-20 green 0 ocx package verify --offline "${key_verify[@]}" --platform "$plat" "$resign_root_ref"
-    expect_exit V-20 green 0 ocx package verify --offline "${key_verify[@]}" --attestation --type cyclonedx --platform "$plat" "$resign_root_ref"
+    expect_exit V-20 green 0 ocx --offline package verify "${key_verify[@]}" --platform "$plat" "$resign_root_ref"
+    expect_exit V-20 green 0 ocx --offline package verify "${key_verify[@]}" --attestation --type cyclonedx --platform "$plat" "$resign_root_ref"
   done
 }
 
