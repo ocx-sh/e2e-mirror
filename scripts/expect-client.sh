@@ -36,6 +36,9 @@ wf_ref="refs/heads/hex/signing-dogfood-mirror"
 release_identity="https://github.com/ocx-sh/e2e-package/.github/workflows/release.yml@refs/heads/main"
 index_identity="https://github.com/ocx-sh/e2e-index/.github/workflows/pages.yml@refs/heads/main"
 root_ref="e2e.ocx.sh/e2e/release:0.1.0"
+# resign-key mirrors only 0.1.1* and 0.1.2*: 0.1.0* shares a platform child that carries a foreign-signer attestation
+# (the resign-foreign-sbom case), which re-signing refuses. Its checks (v19, v20-offline) verify a clean tag.
+resign_root_ref="e2e.ocx.sh/e2e/release:0.1.1"
 platforms=(linux/amd64 linux/arm64)
 
 case "$check" in
@@ -549,8 +552,8 @@ check_v19() {
   new_client resign-key enforce mirror
   expect_exit V-19 green 0 ocx index sync e2e.ocx.sh
   for plat in "${platforms[@]}"; do
-    expect_exit V-19 green 0 ocx package verify "${key_verify[@]}" --platform "$plat" "$root_ref"
-    expect_exit V-19 green 0 ocx package verify "${key_verify[@]}" --attestation --type cyclonedx --platform "$plat" "$root_ref"
+    expect_exit V-19 green 0 ocx package verify "${key_verify[@]}" --platform "$plat" "$resign_root_ref"
+    expect_exit V-19 green 0 ocx package verify "${key_verify[@]}" --attestation --type cyclonedx --platform "$plat" "$resign_root_ref"
   done
   fetch_url "$pages/resign-key/e2e.ocx.sh/p/e2e/release.json" "$work/served.json"
   fetch_url "$upstream_index/p/e2e/release.json" "$work/upstream.json"
@@ -570,13 +573,13 @@ check_v20() {
   expect_exit V-20 setup 0 ocx index sync e2e.ocx.sh
   block_sigstore
   # Red: only the upstream keyless list. The trust root cannot be fetched and none is cached.
-  expect_exit V-20 red 81 ocx package verify --offline "${upstream_verify[@]}" --platform linux/amd64 "$root_ref"
+  expect_exit V-20 red 81 ocx package verify --offline "${upstream_verify[@]}" --platform linux/amd64 "$resign_root_ref"
   # Green: only the mirror key, for the index, the packages and their SBOM attestations.
   new_client resign-key enforce mirror
   expect_exit V-20 green 0 ocx index sync e2e.ocx.sh
   for plat in "${platforms[@]}"; do
-    expect_exit V-20 green 0 ocx package verify --offline "${key_verify[@]}" --platform "$plat" "$root_ref"
-    expect_exit V-20 green 0 ocx package verify --offline "${key_verify[@]}" --attestation --type cyclonedx --platform "$plat" "$root_ref"
+    expect_exit V-20 green 0 ocx package verify --offline "${key_verify[@]}" --platform "$plat" "$resign_root_ref"
+    expect_exit V-20 green 0 ocx package verify --offline "${key_verify[@]}" --attestation --type cyclonedx --platform "$plat" "$resign_root_ref"
   done
 }
 

@@ -1,5 +1,8 @@
 # V-19, V-20 green. Re-sign with the mirror key and sign the index with it; every source is at enforce (D-11).
-# 0.1.* of e2e/release: two platforms, each platform manifest with its own signature and CycloneDX attestation.
+# 0.1.1* and 0.1.2* of e2e/release: two platforms, each platform manifest with its own signature and CycloneDX
+# attestation, all by release.yml. The 0.1.0* tags are left out on purpose: their linux/amd64 child (one digest shared
+# by four early, byte-identical builds) also carries an attestation by other-signer.yml, which re-signing refuses to
+# vouch for; that refusal is the resign-foreign-sbom case.
 # Expected: exit 0; each package gains a mirror signature and SBOM attestation, and the root publishers gain the mirror key.
 kind: registry
 
@@ -39,4 +42,4 @@ sources:
         claims: {source_repository_identifier: "1455949056"}
     index_signature: enforce
     include: ["e2e/release"]
-    tags: ["0.1.*"]
+    tags: ["0.1.1*", "0.1.2*"]
