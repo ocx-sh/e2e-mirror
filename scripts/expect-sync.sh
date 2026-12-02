@@ -8,7 +8,7 @@
 # All run from the repository root. `run` leaves report/<case>.{json,log,rc,tree-before}; `check` reads them.
 # The expectation table is expect(): the case, its process exit code, a fixed message the log must contain (empty =
 # exit code only, because the refusal wording of those cases belongs to wave 1 of ocx-mirror), whether the
-# served tree is written, `unchanged`, or `skip` (not asserted), the report's `upstream_index` and `served_index`
+# served tree is written, `unchanged`, `absent` (no file served: V-21) or `skip` (not asserted), the report's `upstream_index` and `served_index`
 # (C-111) and, for a refused source, the source's own failure code.
 # THE REPORT RULE: the report is checked only for a case that renders one. A load-time rejection (65 at load) renders
 # none, and subset-nosigner's 78 under `fail_fast` prints one the case does not read, so those rows carry `-`. A package failure under `on_error: fail_fast` prints the
@@ -29,15 +29,15 @@ report="report"
 served="site/$case_name/e2e.ocx.sh"
 upstream_base="https://ocx-sh.github.io/e2e-index/keyless"
 
-# expect <case> -> "exit|message|tree|upstream_index|served_index|source_code"; tree is `written`, `unchanged` or `skip`;
+# expect <case> -> "exit|message|tree|upstream_index|served_index|source_code"; tree is `written`, `unchanged`, `absent` or `skip`;
 # an upstream_index of `none` means the report must carry no value.
 expect() {
   case "$1" in
     full) echo "0||written|verified|verbatim" ;;
     full-default | subset-unsigned) echo "0||written|verified|derived_unsigned" ;;
     subset-signed | subset-tags | resign-key) echo "0||written|verified|mirror_signed" ;;
-    tampered-warn) echo "0||written|refuted|derived_unsigned" ;;
-    subset-nosigner) echo "78|always rewrites the index|unchanged|-|-" ;;
+    tampered-warn) echo "0|upstream index of source 'e2e.ocx.sh':|written|refuted|derived_unsigned" ;;
+    subset-nosigner) echo "78|always rewrites the index|absent|-|-" ;;
     subset-libc-miss) echo "1||unchanged|verified|unchanged|78" ;;
     resign-warn) echo "65|needs \`enforce\` on every source|unchanged|-|-" ;;
     resign-tampered) echo "1||unchanged|verified|unchanged" ;;
@@ -147,13 +147,16 @@ check_extra() {
         fetch_upstream "$f" "$scratch/$f"
         cmp "$scratch/$f" "$served/$f" || fail "$f differs from the upstream's"
       done
-      local pkg
+      local pkg roots=0
       while IFS= read -r pkg; do
         # A package path comes from a remote index: only a plain relative path may reach a file name.
         [[ "$pkg" =~ ^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$ ]] || fail "upstream package path '$pkg' is not a plain relative path"
         fetch_upstream "p/$pkg.json" "$scratch/p/$pkg.json"
         cmp "$scratch/p/$pkg.json" "$served/p/$pkg.json" || fail "root $pkg differs from the upstream's"
+        roots=$((roots + 1))
       done < <(jq -r '.packages | keys[]' "$scratch/c/index.json")
+      # The reader's floor: an empty catalog compares no root and must not pass as "every root equal".
+      [ "$roots" -ge 1 ] || fail "no root was compared: the upstream catalog lists no package"
       ;;
     full-default)
       # V-14 red: today's derived index is neither the upstream's catalog nor signed.
@@ -282,6 +285,8 @@ check() {
   after="$(tree_hash "$case_name")"
   if [ "$want_tree" = skip ]; then
     : # the plan defines no rule for the served tree here (see check_extra)
+  elif [ "$want_tree" = absent ]; then
+    [ "$after" = absent ] || fail "a served tree exists although the case requires none"
   elif [ "$want_tree" = unchanged ]; then
     [ "$before" = "$after" ] || fail "the served tree changed although the sync was refused"
   else
