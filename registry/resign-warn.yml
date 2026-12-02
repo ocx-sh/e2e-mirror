@@ -36,3 +36,6 @@ sources:
         identity: https://github.com/ocx-sh/e2e-index/.github/workflows/pages.yml@refs/heads/main
         claims: {source_repository_identifier: "1455949056"}
     index_signature: warn
+    # The index roots point the bytes at ghcr.io, where this run also holds its push token. Re-signing verifies there
+    # with that token and refuses a host the source does not name (resign_credential_refused, 78).
+    trusted_hosts: ["ghcr.io"]
