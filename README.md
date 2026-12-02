@@ -78,6 +78,8 @@ The client checks run the canary `ocx` pinned in `ocx.toml`; a job fails at `Req
 - Environment `backfill` with no required reviewer.
 - Secrets `E2E_MIRROR_SIGNING_KEY` and `E2E_MIRROR_SIGNING_KEY_PASSWORD`. Set each from stdin, for example `gh secret set E2E_MIRROR_SIGNING_KEY < key-file`, never with `--body` or argv.
 - The matching public key in `keys/e2e-mirror-key.pub`. Clients and the sync read the key only from this file.
+- Repository secrets `OCX_MIRROR_DISCORD_HOOK` and `OCX_ANNOUNCE_TOKEN`, both set to inert values. They shadow the organization secrets of the same names, because a repository secret wins over an organization secret. The fixture has no notification channel and never announces, so its workflows must not reach the real hook or the real index token.
+- With the inert hook, the `notify` job of every `mirror-specs-*` run in mirror mode fails at its POST. That one red job is expected. A run counts as green when `notify` is its only failed job; a negative case fails in its named job as well.
 
 Packages are written only under `ghcr.io/ocx-sh/e2e-mirror/*`, by workflows with the workflow token. Client checks read them with the same token.
 
