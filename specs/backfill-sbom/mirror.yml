@@ -5,6 +5,6 @@ extends: ../_base.yml
 name: backfill-sbom
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g3/backfill-sbom
+  repository: ocx-sh/e2e-mirror/g4/backfill-sbom
 
 sbom: {}

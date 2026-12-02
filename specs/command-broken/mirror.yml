@@ -4,7 +4,7 @@ extends: ../_base.yml
 name: command-broken
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g3/command-broken
+  repository: ocx-sh/e2e-mirror/g4/command-broken
 
 sbom:
   command: ["true"]
