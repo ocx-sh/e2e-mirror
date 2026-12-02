@@ -6,7 +6,7 @@
 # Every check names its V-row (the plan's verification matrix) and prints, per assertion, the row, the half (red = must
 # fail, green = must pass), the command, and the observed value against the expected one. A mismatch is counted and the
 # script exits 1 after the last assertion of the check. Exit codes are compared as numbers and documents as parsed JSON
-# (jq); the one loose match is a log line, where ocx has no structured form (V-23).
+# (jq); the one text match is a log line, where ocx has no structured form: a fixed string, not a pattern (V-23, V-05).
 #
 # Runs from anywhere on a clean runner. Each client gets a fresh OCX_HOME and its own config.toml. GHCR credentials
 # arrive as OCX_AUTH_ghcr_io_USER / OCX_AUTH_ghcr_io_TOKEN, the same variables ocx reads. The mirror's public key is read
@@ -473,6 +473,17 @@ check_run_outcome() {
     jq_is run-outcome red "jobs named $job* found" true "$work/jobs.json" '[.[] | select(.name | startswith($j))] | length >= 1' --arg j "$job"
     jq_is run-outcome red "every $job* job concluded $want" true "$work/jobs.json" '[.[] | select(.name | startswith($j))] | all(.[]; .conclusion == $w)' --arg j "$job" --arg w "$want"
   }
+  # V-05: the invalid document fails the job with the mirror's message, not just any failure. Fixed string; the
+  # replay seam is a `gh` on PATH, as for v09-report.
+  if [ "$wf" = command-broken-invalid ] && [ "$want" = failure ]; then
+    local repo="${GITHUB_REPOSITORY:-$owner_repo}" id n=0
+    while read -r id; do
+      n=$((n + 1))
+      gh api --allow-escape-sequences "repos/$repo/actions/jobs/$id/logs" >"$work/job-$id.log"
+      verdict V-05 red "$job job $id log carries 'not CycloneDX'" "$(grep -cF -- 'not CycloneDX' "$work/job-$id.log" | awk '{ print ($1 >= 1) ? "yes" : "no" }')" yes
+    done < <(jq -r --arg j "$job" '.[] | select((.name | startswith($j)) and .conclusion == "failure") | .id' "$work/jobs.json")
+    verdict V-05 red "failed $job job logs read (reader floor)" "$([ "$n" -ge 1 ] && echo true || echo false)" true
+  fi
 }
 
 # sbom_report_lines <log>: the report lines of one job log. The runner prefixes every line with a timestamp (and the
@@ -673,14 +684,16 @@ check_v22() {
 
 check_v23() {
   local base="$pages/subset-unsigned/e2e.ocx.sh/c"
+  # ocx's own wording (ocx_index catalog_verifier.rs `surface`): said once per source under warn, never under off.
+  local index_warning="index for e2e.ocx.sh is not trusted: "
   verdict V-23 green "subset-unsigned serves c/index.json (HTTP)" "$(http_code "$base/index.json")" 200
   verdict V-23 green "subset-unsigned serves no c/index.json.sigstore.json (HTTP)" "$(http_code "$base/index.json.sigstore.json")" 404
   new_client subset-unsigned warn upstream
   expect_exit V-23 green 0 ocx index sync e2e.ocx.sh
-  verdict V-23 green "warn: stderr carries a warning" "$(grep -ciE 'warn' "$err" | awk '{ print ($1 >= 1) ? "yes" : "no" }')" yes
+  verdict V-23 green "warn: stderr carries the index-signature warning, once" "$(grep -cF -- "$index_warning" "$err" || true)" 1
   new_client subset-unsigned off upstream
   expect_exit V-23 green 0 ocx index sync e2e.ocx.sh
-  verdict V-23 green "off: stderr carries no warning" "$(grep -ciE 'warn' "$err" || true)" 0
+  verdict V-23 green "off: stderr carries no index-signature warning" "$(grep -cF -- "$index_warning" "$err" || true)" 0
 }
 
 case "$check" in
