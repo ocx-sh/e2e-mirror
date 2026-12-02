@@ -1,6 +1,8 @@
 # V-19, V-20 green. Re-sign with the mirror key and sign the index with it; every source is at enforce (D-11).
-# 0.1.1* and 0.1.2* of e2e/release: two platforms, each platform manifest with its own signature and CycloneDX
-# attestation, all by release.yml. The 0.1.0* tags are left out on purpose: their linux/amd64 child (one digest shared
+# 0.1.1* and 0.1.2* of e2e/release: two platforms, all signed and attested by release.yml. Each 0.1.2 child carries one
+# signature and one CycloneDX attestation. Each 0.1.1 child carries three of each: three byte-identical builds signed one
+# digest. ocx's verifier charges only the three signatures against its eight-candidate window, so the mirror's signature
+# still fits (ocx-mirror 33c7908; d5c7bc0 also counted the attestations and refused with 78). The 0.1.0* tags are left out on purpose: their linux/amd64 child (one digest shared
 # by four early, byte-identical builds) also carries an attestation by other-signer.yml, which re-signing refuses to
 # vouch for; that refusal is the resign-foreign-sbom case.
 # Expected: exit 0; each package gains a mirror signature and SBOM attestation, and the root publishers gain the mirror key.
