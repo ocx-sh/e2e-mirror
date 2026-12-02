@@ -94,7 +94,7 @@ Packages are written only under `ghcr.io/ocx-sh/e2e-mirror/<generation>/*`, by w
 
 ## Generations
 
-A pass that proves first runs needs state no earlier run left: packages that already hold a version make a mirror run plan nothing, and a registry case reports a second sync differently. The file `GENERATION` (`g2`) names a fresh namespace: every destination is `ghcr.io/ocx-sh/e2e-mirror/<generation>/...`, and the registry state artifacts carry it (`mark-<generation>-<case>`, `site-<generation>-<case>`), so the first run of a case in a new generation starts from nothing and the Pages site holds only that generation's trees. Nothing is deleted; the old generation stays where it is. To start the next one, edit `GENERATION`, run `scripts/set-generation.sh` (rewrites the spec literals; `--check` exits 65 on a stale one), regenerate the workflows and commit.
+A pass that proves first runs needs state no earlier run left: packages that already hold a version make a mirror run plan nothing, and a registry case reports a second sync differently. The file `GENERATION` names a fresh namespace: every destination is `ghcr.io/ocx-sh/e2e-mirror/<generation>/...`, and the registry state artifacts carry it (`mark-<generation>-<case>`, `site-<generation>-<case>`), so the first run of a case in a new generation starts from nothing and the Pages site holds only that generation's trees. Nothing is deleted; the old generation stays where it is. To start the next one, edit `GENERATION`, run `scripts/set-generation.sh` (rewrites the spec literals; `--check` exits 65 on a stale one), regenerate the workflows and commit.
 
 ## Regenerating the workflows
 

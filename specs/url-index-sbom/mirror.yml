@@ -4,7 +4,7 @@ extends: ../_base.yml
 name: url-index-sbom
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g2/url-index-sbom
+  repository: ocx-sh/e2e-mirror/g3/url-index-sbom
 
 source:
   type: url_index

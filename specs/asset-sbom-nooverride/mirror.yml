@@ -4,7 +4,7 @@ extends: ../_base.yml
 name: asset-sbom-nooverride
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g2/asset-sbom-nooverride
+  repository: ocx-sh/e2e-mirror/g3/asset-sbom-nooverride
 
 sbom:
   assets:

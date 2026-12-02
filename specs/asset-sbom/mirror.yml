@@ -4,7 +4,7 @@ extends: ../_base.yml
 name: asset-sbom
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g2/asset-sbom
+  repository: ocx-sh/e2e-mirror/g3/asset-sbom
 
 sbom:
   assets:

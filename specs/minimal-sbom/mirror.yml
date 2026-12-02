@@ -4,6 +4,6 @@ extends: ../_base.yml
 name: minimal-sbom
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g2/minimal-sbom
+  repository: ocx-sh/e2e-mirror/g3/minimal-sbom
 
 sbom: {}

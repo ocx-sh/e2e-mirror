@@ -4,14 +4,14 @@ kind: registry
 
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g2/sync-subset-nosigner
+  repository: ocx-sh/e2e-mirror/g3/sync-subset-nosigner
 
 # Served by registry-sync.yml under Pages /subset-nosigner/; a client's index is
 # https://ocx-sh.github.io/e2e-mirror/subset-nosigner/e2e.ocx.sh
 output: site/subset-nosigner
 
 # Every upstream root points at oci://ghcr.io/ocx-sh/e2e-package, and rewrite_pointers stays false, so a client
-# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/g2/sync-subset-nosigner", which asks for
+# reaches the copy through [mirrors."ghcr.io"] registry = "ghcr.io/ocx-sh/e2e-mirror/g3/sync-subset-nosigner", which asks for
 # <prefix>/<upstream repository>: the landing path must end in the upstream repository.
 destination: "{upstream_repository}"
 on_error: fail_fast
