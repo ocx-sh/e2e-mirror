@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.13"
 # dependencies = [
-#   "ocx-mirror-sdk @ git+https://github.com/ocx-sh/ocx-mirror-sdk@c8d3b7d8b3a57988af076dbb1586ae78fbfe3e42",
+#   "ocx-mirror-sdk @ git+https://github.com/ocx-sh/ocx-mirror-sdk@0186e54de192b76aa1727eb4973c0ff30b6f608d",
 # ]
 #
 # [tool.uv]
