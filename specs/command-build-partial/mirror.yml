@@ -6,7 +6,7 @@ extends: ../_base.yml
 name: command-build-partial
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g8/command-build-partial
+  repository: ocx-sh/e2e-mirror/g9/command-build-partial
 
 build:
   command: [uv, run, recipes/partial.py]
