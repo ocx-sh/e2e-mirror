@@ -1,9 +1,9 @@
 [metadata]
 lock_version = 4
 declaration_hash_version = 1
-declaration_hash = "sha256:68cd4a1c7b44b083962bb19c95c0cf997d40b656b8f9c969c1a309fcc9b4390a"
+declaration_hash = "sha256:039bb996853f78038686e665645f1a4a4bfd76fd96ae04182f789ef826d4ec98"
 generated_by = "ocx 0.6.8"
-generated_at = "2026-12-04T03:42:54Z"
+generated_at = "2026-12-04T03:44:19Z"
 
 [[tool]]
 name = "cargo-cyclonedx"
@@ -45,22 +45,6 @@ declared = "ocx.sh/ninja-build/ninja:1.13.2"
 "linux/arm64+libc.glibc" = "sha256:4f33f2d01b9d75facde7638eda4108825e339077816dc1df4318e7e34c798ab2"
 "windows/amd64" = "sha256:b20908d5cbdf0ffbef243b1a049555aeb30337546a42ff79a9d416e2e140f9da"
 "windows/arm64" = "sha256:2fd6686154f53bc2f66e4ea29ef58d877a7a5cfaa7ec3837054cc68eb6430c2c"
-
-[[tool]]
-name = "uv"
-group = "build"
-repository = "ocx.sh/astral-sh/uv"
-declared = "ocx.sh/astral-sh/uv:0.13.12"
-
-[tool.platforms]
-"darwin/amd64" = "sha256:513880a585710cfed69625333aa4d5218b70741fd74e1a03fd1edeedad65bb95"
-"darwin/arm64" = "sha256:eb064343642fea03d24e2f77ac2fe82a7d3819102b48a45303adca9e35ed3833"
-"linux/amd64" = "sha256:4a42b945027405adc8fe111f0429081f2e87d52d0330b9da4c61495f9551f64c"
-"linux/amd64+libc.glibc" = "sha256:7871e4ad6ca30d46dc0d96ef35e7f8f2476644efd289acaba7580d2a8b08c128"
-"linux/arm64" = "sha256:03732f37f110dff8228c3346546c7c86f0d3283c7a9b444a4c3d9953e1ae910a"
-"linux/arm64+libc.glibc" = "sha256:2fcd1f2c8c152557c053964f75d82bfbfabbf8b7e337fd3f6c982e5ca6329117"
-"windows/amd64" = "sha256:b4d185428736e282c461369b2377a369e93db26087011ecad876cf348b979e5e"
-"windows/arm64" = "sha256:74c52f785955b279d8057cad5702fce1698d7066a6a659b9ae30422f22b46435"
 
 [[tool]]
 name = "zig"
