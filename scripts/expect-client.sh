@@ -698,7 +698,10 @@ check_v23() {
 
 # B-1 green: a cargo build leg's package exists for every native target and verifies under its own workflow identity.
 # cargo-llvm-lines 0.4.48 (cascade tag 0.4.48); darwin and windows are not in `platforms`, so each is named explicitly.
-build_platforms=(linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64)
+# The cargo specs key linux as +libc.glibc, so the client names it too (see release_platforms above).
+build_platforms=(linux/amd64+libc.glibc linux/arm64+libc.glibc darwin/amd64 darwin/arm64 windows/amd64 windows/arm64)
+# The SBOM case has no windows/arm64: the pinned cargo-cyclonedx package has no leaf for it.
+sbom_build_platforms=("${build_platforms[@]:0:5}")
 check_b01() {
   plain_client
   local plat
@@ -711,7 +714,7 @@ check_b01() {
 check_b02() {
   plain_client
   local plat
-  for plat in "${build_platforms[@]}"; do
+  for plat in "${sbom_build_platforms[@]}"; do
     expect_exit B-2 green 0 ocx package verify --attestation --type cyclonedx --certificate-identity "$(spec_identity cargo-build-sbom)" --certificate-oidc-issuer "$issuer" --platform "$plat" "$pkg_base/cargo-build-sbom:0.4.48"
     expect_exit B-2 green 0 ocx package sbom --no-verify --type cyclonedx --platform "$plat" --output "$work/doc.json" "$pkg_base/cargo-build-sbom:0.4.48"
   done
