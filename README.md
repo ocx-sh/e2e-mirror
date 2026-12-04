@@ -31,10 +31,32 @@ Each case is a spec under `specs/<case>/mirror.yml` with the generated workflow 
 | `command-broken-invalid` | A command writing invalid CycloneDX fails | V-05 | `mirror-specs-command-broken-invalid.yml`, check `v04-v05` | Red: run fails 65 "not CycloneDX 1.5-1.7" |
 | `minimal-sbom` | `sbom: {}` generates a document naming ocx-mirror | V-06, V-07 | `mirror-specs-minimal-sbom.yml`, checks `v06`, `v07` | Green: tool, components and SHA-256 hashes; wrong identity 77, spec identity 0 |
 | `pypi-sbom` | PyPI source lists the interpreter as `pkg:oci`; syft report measured | V-08, V-09 | `mirror-specs-pypi-sbom.yml`, checks `v08`, `v09`, `v09-report` | Green: interpreter component, no nested SBOM, `ocx-mirror-sdk:syft-version` present; the `sbom` job log holds one syft report line per platform (`v09-report` takes the run id of the dispatch) |
+| `cargo-build` | A cargo source is built on each native runner, tested, signed, cascaded | B-1 | `mirror-specs-cargo-build.yml`, check `b01-cargo-build` | Green: `cargo-llvm-lines` 0.4.48 on all six targets (linux, darwin, windows; amd64 and arm64) |
+| `cargo-build-sbom` | The cargo build leg with `sbom: {}` and the `cargo-cyclonedx` toolchain | B-2 | `mirror-specs-cargo-build-sbom.yml`, check `b02-cargo-build-sbom` | Green: CycloneDX attestation verifies and the document reads on six targets |
+| `cargo-build-libonly` | A crate with no binary target is refused at plan | B-4 | `mirror-specs-cargo-build-libonly.yml` | Red by design: `semver` has `bin_names: []`; `pipeline plan` exits 65 and no prepare runner starts |
+| `command-build` | `build.command` (`recipes/zstd.py`, zig + cmake + ninja from the `build` group) cross-builds zstd 1.5.7 on one Linux runner | B-3 | `mirror-specs-command-build.yml`, check `b03-command-build` | Green: five platforms, each tested natively |
+| `command-build-partial` | A command build that fails on linux/arm64 while `specs/command-build-partial/fail-on-linux-arm64` exists | B-5 | `mirror-specs-command-build-partial.yml` | Red on linux/arm64 (run Partial, cascade withheld); remove the toggle file, commit, dispatch again: green, linux/arm64 backfilled |
 | one workflow per spec | A signature from another workflow file does not verify | V-10 | `upstream-release.yml`, check `v10` | Red: `other-workflow:scratch` with the package identity 77; green with its own identity 0 |
 | `backfill-sbom` | A tag with no SBOM and no signature gets both from a backfill dispatch, and a second dispatch adds nothing | V-10, V-11, V-12 | `upstream-release.yml` (job `seed-backfill`) seeds `backfill-sbom:1.0.0`; then `mirror-specs-backfill-sbom.yml` with `-f mode=backfill -f dry_run=false`, twice; checks `v12` (0, 2, 2), `v10-backfill` | Green: 0 attestations after seeding, 1 per platform after the backfill and after the second one; signature and SBOM verify under the `mirror-specs-backfill-sbom.yml` identity, not `minimal-sbom`'s |
 | backfill skip | A scheduled or mirror-mode run skips backfill jobs | V-11 | `mirror-specs-minimal-sbom.yml` with `mode: mirror`, check `v11` | Red: every `backfill*` job `skipped` |
 | failed spec runs | The red SBOM cases fail in the push stage, not before | V-01, V-04, V-05 | check `run-outcome` with the run id of each failing dispatch, `workflow` the spec case and `failing_job` the failing job, e.g. `gh workflow run client-check.yml --ref hex/signing-dogfood-mirror -f case=run-outcome -f run_id=<id> -f workflow=command-broken -f failing_job=sbom` | Red: a `workflow_dispatch` of `mirror-specs-<case>.yml` on this ref; `discover` succeeded; every `<failing_job>*` job `failure`: `push` for V-01 red, `sbom` for `command-broken` and `command-broken-invalid` (V-04, V-05) |
+
+#### Build-leg crate choice
+
+`cargo-build*` build `cargo-llvm-lines` 0.4.48 (`min: "0.4.48"`, `max: "0.4.49"` exclusive, one version). The criterion is: a binary crate with a `Cargo.lock` in the `.crate`, no prebuilt GitHub release binaries, and no native (`links`) C dependency. `windows-sys` and `linux-raw-sys` appear in every candidate's tree; they are Rust-only bindings, so the criterion applied is "no C dependency".
+
+| Crate | bins | Cargo.lock in `.crate` | GitHub release binaries | native `links` crate | Linux build | Verdict |
+|---|---|---|---|---|---|---|
+| **cargo-llvm-lines 0.4.48** | `cargo-llvm-lines` | yes | none (0 assets on the latest 10 releases) | none | `cargo install --locked -j 4`: 43.7 s, 34 deps | **chosen** |
+| cargo-expand 1.0.129 | `cargo-expand` | yes | none | only `prettyplease` (a Rust-only `links` marker) | not timed | spare: MSRV 1.96, 204 packages |
+| cargo-show-asm 0.2.65 | `cargo-asm` | yes | none | none | not timed | spare: bin name differs from the crate |
+| cargo-sort 2.1.5 | `cargo-sort` | yes | yes (3 archives per release) | none | not timed | rejected: prebuilt binaries |
+| cargo-hack 0.6.47 | `cargo-hack` | yes | yes (19 assets) | none | not timed | rejected: prebuilt binaries |
+| semver 1.0.28 | none (`bin_names: []`, `has_lib: true`) | yes | none | none | n/a | lib-only red case (`cargo-build-libonly`) |
+
+Measured on a shared host (1-min load 115-155 on 12 cores), so the timing is an upper bound. Whether it builds on all six targets is settled only by the dispatch on the real runners.
+
+The build tools (`[group.build.tools]` in `ocx.toml`): zig 0.14.1, cmake 4.5.1, ninja 1.13.2, uv 0.13.12, cargo-cyclonedx 0.5.9. The three cargo specs do not extend `specs/_base.yml`, whose `assets`, `asset_type` and `metadata` a cargo spec refuses.
 
 ### Registry cases (`registry-sync.yml`)
 
