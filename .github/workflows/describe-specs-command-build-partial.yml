@@ -1,0 +1,13 @@
+name: describe-specs-command-build-partial
+
+# Stub: workflow_dispatch needs the workflow file on the default branch. The real workflow is on hex/signing-dogfood-mirror.
+on: workflow_dispatch
+
+permissions: {}
+
+jobs:
+  stub:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "::error::dispatch this workflow on hex/signing-dogfood-mirror" && exit 1
