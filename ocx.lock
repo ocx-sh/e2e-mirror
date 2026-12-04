@@ -1,9 +1,80 @@
 [metadata]
 lock_version = 4
 declaration_hash_version = 1
-declaration_hash = "sha256:40ab1cd1cddb276fb0406f48c0291552f714fcca8e9eadcd1db7ea813cdfc704"
+declaration_hash = "sha256:68cd4a1c7b44b083962bb19c95c0cf997d40b656b8f9c969c1a309fcc9b4390a"
 generated_by = "ocx 0.6.8"
-generated_at = "2026-12-02T09:20:12Z"
+generated_at = "2026-12-04T03:42:54Z"
+
+[[tool]]
+name = "cargo-cyclonedx"
+group = "build"
+repository = "ocx.sh/cyclonedx/cargo-cyclonedx"
+declared = "ocx.sh/cyclonedx/cargo-cyclonedx:0.5.9"
+
+[tool.platforms]
+"darwin/amd64" = "sha256:ad009ae95d2bf3034a2b5f8add3436a375927a60683f6f9a074b38b3ec06e30e"
+"darwin/arm64" = "sha256:eca90d097192cac953bf5cde3b378b0c377aa7c7008f7fa9290c975f850da9c0"
+"linux/amd64" = "sha256:a64eb97856beda4551c4c66fdf569d46970d7949e768bdbc8e2cf2156046baa4"
+"linux/arm64+libc.glibc" = "sha256:56022a684a164ca94319a7b68ab26ee6dcecf5548ea8fe039cf8ce7d9dc3619c"
+"windows/amd64" = "sha256:377e262a27f9318e0eff340ec4ada6dc65727c20387c6ecdcfd16edd199e0b17"
+
+[[tool]]
+name = "cmake"
+group = "build"
+repository = "ocx.sh/kitware/cmake"
+declared = "ocx.sh/kitware/cmake:4.5.1"
+
+[tool.platforms]
+"darwin/amd64" = "sha256:3c4c53c55b8f522191731e984a7772725e8f69983a73cb109afdc131795ec55e"
+"darwin/arm64" = "sha256:3c4c53c55b8f522191731e984a7772725e8f69983a73cb109afdc131795ec55e"
+"linux/amd64+libc.glibc" = "sha256:de586df96597b6f1fba1e746765f2de749eaf46daf7f257cc8099a6b61274dc3"
+"linux/arm64+libc.glibc" = "sha256:5e14c807bdf7aac2cb6ba640032faef15727fd730fbc4b44990bdb1d5285017c"
+"windows/amd64" = "sha256:a724182b0a7ebf5b5cda93ab4422b5cd7b0004d0d3338068f63aa79c5d0057a5"
+"windows/arm64" = "sha256:d8ea4f183cb1728b728f955b2a57532ae77b6e0c1e49bb456d426465ef5a694d"
+
+[[tool]]
+name = "ninja"
+group = "build"
+repository = "ocx.sh/ninja-build/ninja"
+declared = "ocx.sh/ninja-build/ninja:1.13.2"
+
+[tool.platforms]
+"darwin/amd64" = "sha256:64fc589907eef6d5bd36ecfd88b4c8760442118de6812f6a7c215597f6554d7b"
+"darwin/arm64" = "sha256:64fc589907eef6d5bd36ecfd88b4c8760442118de6812f6a7c215597f6554d7b"
+"linux/amd64+libc.glibc" = "sha256:e2ce13b31b82bc8549c97dc762e995142ccaf9d0b282332ca2b7d964e009e4fe"
+"linux/arm64+libc.glibc" = "sha256:4f33f2d01b9d75facde7638eda4108825e339077816dc1df4318e7e34c798ab2"
+"windows/amd64" = "sha256:b20908d5cbdf0ffbef243b1a049555aeb30337546a42ff79a9d416e2e140f9da"
+"windows/arm64" = "sha256:2fd6686154f53bc2f66e4ea29ef58d877a7a5cfaa7ec3837054cc68eb6430c2c"
+
+[[tool]]
+name = "uv"
+group = "build"
+repository = "ocx.sh/astral-sh/uv"
+declared = "ocx.sh/astral-sh/uv:0.13.12"
+
+[tool.platforms]
+"darwin/amd64" = "sha256:513880a585710cfed69625333aa4d5218b70741fd74e1a03fd1edeedad65bb95"
+"darwin/arm64" = "sha256:eb064343642fea03d24e2f77ac2fe82a7d3819102b48a45303adca9e35ed3833"
+"linux/amd64" = "sha256:4a42b945027405adc8fe111f0429081f2e87d52d0330b9da4c61495f9551f64c"
+"linux/amd64+libc.glibc" = "sha256:7871e4ad6ca30d46dc0d96ef35e7f8f2476644efd289acaba7580d2a8b08c128"
+"linux/arm64" = "sha256:03732f37f110dff8228c3346546c7c86f0d3283c7a9b444a4c3d9953e1ae910a"
+"linux/arm64+libc.glibc" = "sha256:2fcd1f2c8c152557c053964f75d82bfbfabbf8b7e337fd3f6c982e5ca6329117"
+"windows/amd64" = "sha256:b4d185428736e282c461369b2377a369e93db26087011ecad876cf348b979e5e"
+"windows/arm64" = "sha256:74c52f785955b279d8057cad5702fce1698d7066a6a659b9ae30422f22b46435"
+
+[[tool]]
+name = "zig"
+group = "build"
+repository = "ocx.sh/ziglang/zig"
+declared = "ocx.sh/ziglang/zig:0.14.1"
+
+[tool.platforms]
+"darwin/amd64" = "sha256:11831c5e7be38a7e6acda5bd779a1a7a2ea50106b741aba92ca18b68b1890120"
+"darwin/arm64" = "sha256:94ebb69db2815899c0c36827230f8e1e1f9afd05cd4a2a41573e77ff54165d7f"
+"linux/amd64" = "sha256:73a628842ab20430534e54cfcc57b534eb5bb2328945162bb6632a8476eb9530"
+"linux/arm64" = "sha256:c37088247cb73659bfe900562bfefe79caac18cd5cea938b9953ed1872df40b4"
+"windows/amd64" = "sha256:f419abf1d49782d9870e59b975b493b34fa34ea90d9681914ce6f64fa241f118"
+"windows/arm64" = "sha256:8121365d98f4d98fd945a9ce44f056df488e75a8596befff56ec82a68f5281e6"
 
 [[tool]]
 name = "ocx"
@@ -23,15 +94,15 @@ declared = "ocx.sh/ocx/cli:0.6.8-canary_20261130111742"
 name = "ocx-mirror"
 group = "default"
 repository = "ghcr.io/ocx-sh/dev/mirror"
-declared = "ghcr.io/ocx-sh/dev/mirror:0.6.5-pr125_20261202090031"
+declared = "ghcr.io/ocx-sh/dev/mirror:0.6.5-pr131_20261204031926"
 
 [tool.platforms]
-"darwin/amd64" = "sha256:c55e44e31ac3ba30b4f43bb58e94449e613ca9f233280ad6e1d2510d7b34b48d"
-"darwin/arm64" = "sha256:6d1f9c89eaa742b35d8d258828e6520c101832720cc378d8ebc69c26dc683e4d"
-"linux/amd64" = "sha256:63e279148929adb02eb05f07117f941dad24dbe319c68c4c3b72abb0c503d8b2"
-"linux/arm64" = "sha256:ca5f5c1634fed3f756f027333ec964ffb91540f0a15634efae87ce9a2bfcea72"
-"windows/amd64" = "sha256:39c888bc80368bbe26f215098876033605453b86e6e359c27db7110aa5c7614b"
-"windows/arm64" = "sha256:a43619da94ce3f8d72033db26c23aa20d3077fa23bf0ed7c3daaa835b2f9d994"
+"darwin/amd64" = "sha256:b2af73cbfecc6adedcc3a71bbbd28aeeca59b789056814f663b852d8589cf381"
+"darwin/arm64" = "sha256:dd2c5f91c17bd978d7efb62e322a0a065d8733fd29dd654034a9512f05068998"
+"linux/amd64" = "sha256:33eb83bb30bcbdb8aa5bb8dfedd2c929f40af3236a4390f61dadc6e849b5e9be"
+"linux/arm64" = "sha256:59325deebf9aed2b5789bd81cc7ae991cba499549cbb751cf91794f528b8e4ee"
+"windows/amd64" = "sha256:58bee958154f178f9a90bf3e4d65cf741e56734c81da282120d89b13c6853186"
+"windows/arm64" = "sha256:c630260109da90ec7b1405a7af7f1516baf11130ddbbb98d986d32518bf8d212"
 
 [[tool]]
 name = "uv"

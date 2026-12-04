@@ -3,7 +3,7 @@
 name: cargo-build-libonly
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g6/cargo-build-libonly
+  repository: ocx-sh/e2e-mirror/g7/cargo-build-libonly
 
 source:
   type: cargo

@@ -4,7 +4,7 @@
 name: cargo-build-sbom
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g6/cargo-build-sbom
+  repository: ocx-sh/e2e-mirror/g7/cargo-build-sbom
 
 source:
   type: cargo
