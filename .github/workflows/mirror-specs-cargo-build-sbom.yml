@@ -189,8 +189,8 @@ jobs:
               - name: version
                 kind: command
                 command: cargo-llvm-lines --version
-          - platform: linux/amd64
-            platform_slug: linux_amd64
+          - platform: linux/amd64+libc.glibc
+            platform_slug: linux_amd64_libc.glibc
             runner: ubuntu-24.04
             container_id: _native_
             shell: bash
@@ -198,8 +198,8 @@ jobs:
               - name: version
                 kind: command
                 command: cargo-llvm-lines --version
-          - platform: linux/arm64
-            platform_slug: linux_arm64
+          - platform: linux/arm64+libc.glibc
+            platform_slug: linux_arm64_libc.glibc
             runner: ubuntu-24.04-arm
             container_id: _native_
             shell: bash
@@ -210,15 +210,6 @@ jobs:
           - platform: windows/amd64
             platform_slug: windows_amd64
             runner: windows-2025
-            container_id: _native_
-            shell: pwsh
-            tests:
-              - name: version
-                kind: command
-                command: cargo-llvm-lines --version
-          - platform: windows/arm64
-            platform_slug: windows_arm64
-            runner: windows-11-arm
             container_id: _native_
             shell: pwsh
             tests:

@@ -27,10 +27,12 @@ tests:
   - name: version
     command: cargo-llvm-lines --version
 
+# The linux keys name glibc: a gnu build links it, and the default libc_lint refuses a bare linux key for such a binary.
+# No windows/arm64: the pinned cargo-cyclonedx package has no leaf for it, so the build group cannot resolve there.
 platforms:
-  linux/amd64:
+  "linux/amd64+libc.glibc":
     runner: ubuntu-24.04
-  linux/arm64:
+  "linux/arm64+libc.glibc":
     runner: ubuntu-24.04-arm
   darwin/amd64:
     runner: macos-15-intel
@@ -38,8 +40,6 @@ platforms:
     runner: macos-15
   windows/amd64:
     runner: windows-2025
-  windows/arm64:
-    runner: windows-11-arm
 
 sign:
   keyless: {}
