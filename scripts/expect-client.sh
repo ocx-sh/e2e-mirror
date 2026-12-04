@@ -696,6 +696,36 @@ check_v23() {
   verdict V-23 green "off: stderr carries no index-signature warning" "$(grep -cF -- "$index_warning" "$err" || true)" 0
 }
 
+# B-1 green: a cargo build leg's package exists for every native target and verifies under its own workflow identity.
+# cargo-llvm-lines 0.4.48 (cascade tag 0.4.48); darwin and windows are not in `platforms`, so each is named explicitly.
+build_platforms=(linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64)
+check_b01() {
+  plain_client
+  local plat
+  for plat in "${build_platforms[@]}"; do
+    expect_exit B-1 green 0 ocx package verify --certificate-identity "$(spec_identity cargo-build)" --certificate-oidc-issuer "$issuer" --platform "$plat" "$pkg_base/cargo-build:0.4.48"
+  done
+}
+
+# B-2 green: the same crate with `sbom: {}` and the cargo-cyclonedx toolchain: the attestation verifies and the document reads.
+check_b02() {
+  plain_client
+  local plat
+  for plat in "${build_platforms[@]}"; do
+    expect_exit B-2 green 0 ocx package verify --attestation --type cyclonedx --certificate-identity "$(spec_identity cargo-build-sbom)" --certificate-oidc-issuer "$issuer" --platform "$plat" "$pkg_base/cargo-build-sbom:0.4.48"
+    expect_exit B-2 green 0 ocx package sbom --no-verify --type cyclonedx --platform "$plat" --output "$work/doc.json" "$pkg_base/cargo-build-sbom:0.4.48"
+  done
+}
+
+# B-3 green: a command build leg's package (zstd 1.5.7, built on one Linux runner with zig) exists for its five platforms.
+check_b03() {
+  plain_client
+  local plat
+  for plat in linux/amd64 linux/arm64 darwin/arm64 windows/amd64 windows/arm64; do
+    expect_exit B-3 green 0 ocx package verify --certificate-identity "$(spec_identity command-build)" --certificate-oidc-issuer "$issuer" --platform "$plat" "$pkg_base/command-build:1.5.7"
+  done
+}
+
 case "$check" in
   v01-green) check_v01_green ;;
   v01-red) check_v01_red ;;
@@ -721,6 +751,9 @@ case "$check" in
   v20-offline) check_v20 ;;
   v22) check_v22 ;;
   v23) check_v23 ;;
+  b01-cargo-build) check_b01 ;;
+  b02-cargo-build-sbom) check_b02 ;;
+  b03-command-build) check_b03 ;;
   *)
     echo "usage: scripts/expect-client.sh <check>   (see .github/workflows/client-check.yml for the list)" >&2
     exit 64

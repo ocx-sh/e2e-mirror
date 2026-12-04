@@ -31,6 +31,9 @@ name: client-check
 #   v20-offline          V-20  Sigstore hosts blocked: keyless 81, mirror key 0
 #   v22                  V-22  subset-signed index: upstream signer 77, mirror key 0
 #   v23                  V-23  subset-unsigned: no signature file; warn warns, off accepts
+#   b01-cargo-build      B-1  cargo-build:0.4.48 verifies under its workflow identity on all six targets
+#   b02-cargo-build-sbom B-2  cargo-build-sbom:0.4.48 attestation verifies and the document reads, six targets
+#   b03-command-build    B-3  command-build:1.5.7 verifies on its five platforms
 #
 # V-12 is a three-step dispatch on `target` backfill-sbom: with expected_sboms 0 after upstream-release.yml seeded the
 # tag, with 2 after the mirror-specs-backfill-sbom.yml dispatch (-f mode=backfill -f dry_run=false), and with 2 again
@@ -71,6 +74,9 @@ on:
           - v20-offline
           - v22
           - v23
+          - b01-cargo-build
+          - b02-cargo-build-sbom
+          - b03-command-build
           - run-outcome
           - v09-report
       run_id:
