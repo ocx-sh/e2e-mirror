@@ -1,0 +1,30 @@
+# E-4 red: semver 1.0.28 is a library with no [[bin]] (crates.io: bin_names = []).
+# Expected: discover/plan exits 65 (no binary target to build) and no prepare runner starts. The spec itself validates.
+name: cargo-build-libonly
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/g6/cargo-build-libonly
+
+source:
+  type: cargo
+  crate: semver
+
+versions:
+  min: "1.0.28"
+  max: "1.0.29"
+
+skip_prereleases: true
+cascade: true
+
+tests:
+  - name: version
+    command: semver --version
+
+platforms:
+  linux/amd64:
+    runner: ubuntu-24.04
+  linux/arm64:
+    runner: ubuntu-24.04-arm
+
+sign:
+  keyless: {}

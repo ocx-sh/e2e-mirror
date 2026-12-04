@@ -1,0 +1,15 @@
+# E-4 red then green: a command build that fails on linux/arm64 while specs/command-build-partial/fail-on-linux-arm64
+# exists. linux/amd64 builds, so the run reads Partial and the cascade is withheld.
+# Remove the toggle file in a commit and dispatch again: the next run backfills linux/arm64.
+# The source is the fixture's own tool archive (only a vehicle); the recipe writes its own `tool`.
+extends: ../_base.yml
+name: command-build-partial
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/g6/command-build-partial
+
+build:
+  command: [uv, run, recipes/partial.py]
+  runner: ubuntu-24.04
+  toolchain: { project: ocx.toml, groups: [build] }
+  timeout_seconds: 600

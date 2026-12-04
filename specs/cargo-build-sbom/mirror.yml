@@ -1,0 +1,47 @@
+# E-4 green: as cargo-build, plus an SBOM from `cargo cyclonedx` on the build leg (`sbom: {}`, no command).
+# cargo-cyclonedx comes from the build group of the repository ocx.toml; the renderer prepends `default`.
+# Expected: `ocx package verify --attestation --type cyclonedx` 0 and `ocx package sbom` reads the document.
+name: cargo-build-sbom
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/g6/cargo-build-sbom
+
+source:
+  type: cargo
+  crate: cargo-llvm-lines
+
+cargo:
+  bins: [cargo-llvm-lines]
+
+build:
+  toolchain: { project: ocx.toml, groups: [build] }
+
+versions:
+  min: "0.4.48"
+  max: "0.4.49"
+
+skip_prereleases: true
+cascade: true
+
+tests:
+  - name: version
+    command: cargo-llvm-lines --version
+
+platforms:
+  linux/amd64:
+    runner: ubuntu-24.04
+  linux/arm64:
+    runner: ubuntu-24.04-arm
+  darwin/amd64:
+    runner: macos-15-intel
+  darwin/arm64:
+    runner: macos-15
+  windows/amd64:
+    runner: windows-2025
+  windows/arm64:
+    runner: windows-11-arm
+
+sign:
+  keyless: {}
+
+sbom: {}

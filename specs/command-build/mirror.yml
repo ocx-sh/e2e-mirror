@@ -1,0 +1,64 @@
+# E-4 green: the BC1 zstd command build. Every platform is built on ubuntu-24.04 with zig + cmake + ninja
+# (the build group of the repository ocx.toml) and tested natively on its own runner.
+# Unverified until this run (ADR): zig cross-builds zstd for the darwin and windows targets from Linux, and the
+# darwin target links without an SDK. If darwin/arm64 does not link, give it
+#   build: { runner: macos-15 }
+# under platforms.darwin/arm64 (L13 rung 1) and record it in the PR.
+# The recipe lives at specs/command-build/recipes/zstd.py: the command runs from the spec directory.
+name: command-build
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/g6/command-build
+
+source:
+  type: github_release
+  owner: facebook
+  repo: zstd
+  tag_pattern: "^v(?P<version>\\d+\\.\\d+\\.\\d+)$"
+
+# The source tarball, not .sha256, .sig or .tar.zst; zstd 1.6.0 changed its assets, so one version is pinned.
+assets:
+  linux/amd64: &src ['^zstd-[0-9.]+\.tar\.gz$']
+  linux/arm64: *src
+  darwin/arm64: *src
+  windows/amd64: *src
+  windows/arm64: *src
+
+asset_type:
+  type: archive
+  strip_components: 1
+
+metadata:
+  default: metadata.json
+
+versions:
+  min: "1.5.7"
+  max: "1.6.0"
+
+skip_prereleases: true
+cascade: true
+
+build:
+  command: [uv, run, recipes/zstd.py]
+  runner: ubuntu-24.04
+  toolchain: { project: ocx.toml, groups: [build] }
+  timeout_seconds: 1800
+
+tests:
+  - name: version
+    command: zstd --version
+
+platforms:
+  linux/amd64:
+    runner: ubuntu-24.04
+  linux/arm64:
+    runner: ubuntu-24.04-arm
+  darwin/arm64:
+    runner: macos-15
+  windows/amd64:
+    runner: windows-2025
+  windows/arm64:
+    runner: windows-11-arm
+
+sign:
+  keyless: {}

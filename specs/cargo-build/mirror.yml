@@ -1,0 +1,42 @@
+# E-4 green: a cargo source built on each platform's own runner, tested natively, pushed, cascaded.
+# cargo-llvm-lines 0.4.48 only (min inclusive, max exclusive); see README for the crate evidence.
+# Standalone (no `extends: ../_base.yml`): the base carries `assets`, `asset_type` and `metadata`, which a cargo spec refuses.
+name: cargo-build
+target:
+  registry: ghcr.io
+  repository: ocx-sh/e2e-mirror/g6/cargo-build
+
+source:
+  type: cargo
+  crate: cargo-llvm-lines
+
+cargo:
+  bins: [cargo-llvm-lines]
+
+versions:
+  min: "0.4.48"
+  max: "0.4.49"
+
+skip_prereleases: true
+cascade: true
+
+tests:
+  - name: version
+    command: cargo-llvm-lines --version
+
+platforms:
+  linux/amd64:
+    runner: ubuntu-24.04
+  linux/arm64:
+    runner: ubuntu-24.04-arm
+  darwin/amd64:
+    runner: macos-15-intel
+  darwin/arm64:
+    runner: macos-15
+  windows/amd64:
+    runner: windows-2025
+  windows/arm64:
+    runner: windows-11-arm
+
+sign:
+  keyless: {}
