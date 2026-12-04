@@ -8,7 +8,7 @@
 name: command-build
 target:
   registry: ghcr.io
-  repository: ocx-sh/e2e-mirror/g7/command-build
+  repository: ocx-sh/e2e-mirror/g8/command-build
 
 source:
   type: github_release
